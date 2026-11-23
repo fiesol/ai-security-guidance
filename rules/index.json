@@ -1,0 +1,715 @@
+{
+  "version": "2026.11.20.1",
+  "publisher": "Fiesol Security Engineering (https://fiesol.cl/ai-security-guidance/)",
+  "rules": [
+    {
+      "id": "law-01-directory-uploads-hardening",
+      "title": "Law 1: Directory & Uploads Hardening — Project Root + Every Subdirectory (.htaccess & 403 Forbidden)",
+      "category": "security-law",
+      "lawNumber": 1,
+      "severity": "CRITICAL",
+      "cvss": 9.8,
+      "cves": [
+        "CWE-548",
+        "CWE-434"
+      ],
+      "languages": [
+        "apache",
+        "htaccess",
+        "php",
+        "html",
+        "nginx"
+      ],
+      "tags": [
+        "htaccess",
+        "directory",
+        "uploads",
+        "images",
+        "assets",
+        "includes",
+        "config",
+        "403",
+        "forbidden",
+        "indexes",
+        "options -indexes",
+        "disable php execution",
+        "filesmatch",
+        "index.html",
+        "hardening",
+        "recursive",
+        "root",
+        "subdirectories",
+        "directoryindex disabled",
+        "audit",
+        "harden-dir",
+        "index of"
+      ],
+      "description": "Mandatory, recursive shielding of the project root AND every subdirectory (Options -Indexes + 403 index.html + DirectoryIndex disabled), script-execution denial in upload/image/asset folders, root rules for sensitive files (.env/.md/.sql/.json/.mjs) and internal folders.",
+      "file": "law-01-directory-uploads-hardening.md",
+      "scope": "core"
+    },
+    {
+      "id": "law-02-secure-file-upload-validation",
+      "title": "Law 2: Cryptographic & Magic-Byte File Upload Validation",
+      "category": "security-law",
+      "lawNumber": 2,
+      "severity": "CRITICAL",
+      "cvss": 9.8,
+      "cves": [
+        "CWE-434",
+        "CWE-22"
+      ],
+      "languages": [
+        "php",
+        "nodejs",
+        "javascript",
+        "java"
+      ],
+      "tags": [
+        "upload",
+        "file upload",
+        "magic bytes",
+        "mime",
+        "finfo",
+        "finfo_file",
+        "uuid",
+        "double extension",
+        "shell.php.jpg",
+        "image",
+        "exif",
+        "validation"
+      ],
+      "description": "Strict file upload defense: inspect real MIME type via binary magic bytes (never trust client Content-Type or extension), block double extensions (shell.php.jpg), re-encode images, and assign random UUID/SHA-256 filenames.",
+      "file": "law-02-secure-file-upload-validation.md",
+      "scope": "core"
+    },
+    {
+      "id": "law-03-sql-injection-prepared-statements",
+      "title": "Law 3: 100% Prepared Statements & Parameterized SQL Queries",
+      "category": "security-law",
+      "lawNumber": 3,
+      "severity": "CRITICAL",
+      "cvss": 9.8,
+      "cves": [
+        "CWE-89"
+      ],
+      "languages": [
+        "php",
+        "postgresql",
+        "sql",
+        "nodejs",
+        "java"
+      ],
+      "tags": [
+        "sql",
+        "sqli",
+        "sql injection",
+        "pdo",
+        "prepared statements",
+        "parameterized",
+        "postgresql",
+        "bindvalue",
+        "emulate prepares",
+        "order by",
+        "in clause"
+      ],
+      "description": "Zero string concatenation in SQL queries. Enforce true parameterized prepared statements in PHP PDO (ATTR_EMULATE_PREPARES = false), Node.js pg ($1, $2), and Java PreparedStatement, with strict allowlists for dynamic ORDER BY identifiers.",
+      "file": "law-03-sql-injection-prepared-statements.md",
+      "scope": "core"
+    },
+    {
+      "id": "law-04-access-control-idor-authz",
+      "title": "Law 4: Object-Level Access Control (IDOR / BOLA / AuthZ)",
+      "category": "security-law",
+      "lawNumber": 4,
+      "severity": "HIGH",
+      "cvss": 8.6,
+      "cves": [
+        "CWE-639",
+        "CWE-285",
+        "CWE-862"
+      ],
+      "languages": [
+        "php",
+        "nodejs",
+        "java",
+        "sql"
+      ],
+      "tags": [
+        "idor",
+        "bola",
+        "authz",
+        "authorization",
+        "access control",
+        "ownership",
+        "tenant isolation",
+        "rbac",
+        "session",
+        "permissions"
+      ],
+      "description": "Prevent Insecure Direct Object References (IDOR / BOLA) by enforcing resource ownership and tenant scoping directly inside database queries and policy guards on every endpoint, beyond checking session authentication.",
+      "file": "law-04-access-control-idor-authz.md",
+      "scope": "core"
+    },
+    {
+      "id": "law-05-xss-context-escaping-csp",
+      "title": "Law 5: Context-Aware Output Escaping & Security Headers (XSS & CSP)",
+      "category": "security-law",
+      "lawNumber": 5,
+      "severity": "HIGH",
+      "cvss": 8.2,
+      "cves": [
+        "CWE-79",
+        "CWE-1021"
+      ],
+      "languages": [
+        "php",
+        "html",
+        "javascript",
+        "apache"
+      ],
+      "tags": [
+        "xss",
+        "cross-site scripting",
+        "htmlspecialchars",
+        "ent_quotes",
+        "csp",
+        "content-security-policy",
+        "x-frame-options",
+        "x-content-type-options",
+        "nosniff",
+        "hsts",
+        "headers",
+        "escaping"
+      ],
+      "description": "Eliminate Cross-Site Scripting (XSS) and clickjacking with context-specific encoding (htmlspecialchars ENT_QUOTES | ENT_SUBSTITUTE, UTF-8) and strict HTTP response headers (Content-Security-Policy, X-Frame-Options, X-Content-Type-Options).",
+      "file": "law-05-xss-context-escaping-csp.md",
+      "scope": "core"
+    },
+    {
+      "id": "law-06-secrets-env-protection",
+      "title": "Law 6: Zero Hardcoded Secrets, .env Isolation, Hardened .gitignore & Supply-Chain Integrity",
+      "category": "security-law",
+      "lawNumber": 6,
+      "severity": "CRITICAL",
+      "cvss": 9.1,
+      "cves": [
+        "CWE-798",
+        "CWE-538",
+        "CWE-1357",
+        "CWE-829"
+      ],
+      "languages": [
+        "php",
+        "nodejs",
+        "java",
+        "apache",
+        "git"
+      ],
+      "tags": [
+        "secrets",
+        "env",
+        ".env",
+        "gitignore",
+        "credentials",
+        "api keys",
+        "dotfiles",
+        "htaccess",
+        "config",
+        "hardcoded passwords",
+        "supply chain",
+        "dependencies",
+        "lockfile",
+        "npm audit",
+        "composer audit",
+        "pip-audit",
+        "govulncheck",
+        "typosquatting"
+      ],
+      "description": "Prevent credential leakage and dependency compromise: no hardcoded secrets, .env outside the web root, dotfile blocking, hardened .gitignore, plus supply-chain integrity (lockfiles, frozen installs, audits, vetted packages).",
+      "file": "law-06-secrets-env-protection.md",
+      "scope": "core"
+    },
+    {
+      "id": "law-07-brute-force-csrf-deserialization",
+      "title": "Law 7: Rate Limiting, CSRF Protection, Cookie Hardening & Safe Deserialization",
+      "category": "security-law",
+      "lawNumber": 7,
+      "severity": "CRITICAL",
+      "cvss": 9.4,
+      "cves": [
+        "CWE-307",
+        "CWE-352",
+        "CWE-502",
+        "CWE-614"
+      ],
+      "languages": [
+        "php",
+        "nodejs",
+        "java"
+      ],
+      "tags": [
+        "brute force",
+        "rate limit",
+        "csrf",
+        "hash_equals",
+        "cookies",
+        "httponly",
+        "samesite",
+        "secure",
+        "deserialization",
+        "unserialize",
+        "objectinputstream",
+        "argon2id",
+        "bcrypt"
+      ],
+      "description": "Defend authentication and state-changing endpoints with database/IP rate limiting, cryptographic CSRF tokens (hash_equals), HttpOnly/Secure/SameSite=Strict cookies, and an absolute ban on unsafe unserialize() and unfiltered ObjectInputStream.",
+      "file": "law-07-brute-force-csrf-deserialization.md",
+      "scope": "core"
+    },
+    {
+      "id": "cve-php-rce-argument-injection",
+      "title": "Verified PHP CVE Patches: CVE-2024-4577 (PHP-CGI RCE), CVE-2024-2756 (Cookie Bypass) & Command Execution Hardening",
+      "category": "cve-patch",
+      "lawNumber": null,
+      "severity": "CRITICAL",
+      "cvss": 9.8,
+      "cves": [
+        "CVE-2024-4577",
+        "CVE-2024-2756",
+        "CVE-2024-2408"
+      ],
+      "languages": [
+        "php",
+        "apache",
+        "htaccess"
+      ],
+      "tags": [
+        "cve-2024-4577",
+        "cve-2024-2756",
+        "php",
+        "php-cgi",
+        "rce",
+        "argument injection",
+        "soft hyphen",
+        "rewritecond",
+        "cookie prefix",
+        "__host-",
+        "escapeshellarg",
+        "proc_open"
+      ],
+      "description": "Verified remediation and .htaccess RewriteCond patches for CVE-2024-4577 (PHP-CGI Best-Fit Soft-Hyphen 0xAD Argument Injection RCE), CVE-2024-2756 (__Host-/__Secure- cookie mangling bypass), and safe OS command invocation in PHP 8.x.",
+      "file": "cve-php-rce-argument-injection.md",
+      "scope": "module",
+      "module": "php"
+    },
+    {
+      "id": "cve-java-spring-deserialization-rce",
+      "title": "Verified Java & Spring CVE Patches: CVE-2024-38819 / CVE-2024-38816 (Path Traversal), CVE-2024-22243 & ObjectInputFilter",
+      "category": "cve-patch",
+      "lawNumber": null,
+      "severity": "HIGH",
+      "cvss": 8.8,
+      "cves": [
+        "CVE-2024-38819",
+        "CVE-2024-38816",
+        "CVE-2024-22243"
+      ],
+      "languages": [
+        "java",
+        "spring"
+      ],
+      "tags": [
+        "cve-2024-38819",
+        "cve-2024-38816",
+        "cve-2024-22243",
+        "java",
+        "spring",
+        "path traversal",
+        "routerfunctions",
+        "uricomponentsbuilder",
+        "open redirect",
+        "ssrf",
+        "objectinputfilter",
+        "xxe",
+        "deserialization"
+      ],
+      "description": "Verified remediation patches for Spring Framework static resource path traversal (CVE-2024-38819 / CVE-2024-38816), UriComponentsBuilder SSRF/open redirect (CVE-2024-22243), Java JEP 290 ObjectInputFilter enforcement, and XXE blocking.",
+      "file": "cve-java-spring-deserialization-rce.md",
+      "scope": "module",
+      "module": "java"
+    },
+    {
+      "id": "cve-nodejs-prototype-pollution-ssrf",
+      "title": "Verified Node.js & JS CVE Patches: CVE-2024-21538 (cross-spawn), CVE-2024-45801 (DOMPurify), CVE-2024-39338 (Axios SSRF) & Prototype Pollution",
+      "category": "cve-patch",
+      "lawNumber": null,
+      "severity": "HIGH",
+      "cvss": 8.7,
+      "cves": [
+        "CVE-2024-21538",
+        "CVE-2024-45801",
+        "CVE-2024-39338"
+      ],
+      "languages": [
+        "nodejs",
+        "javascript",
+        "typescript"
+      ],
+      "tags": [
+        "cve-2024-21538",
+        "cve-2024-45801",
+        "cve-2024-39338",
+        "nodejs",
+        "javascript",
+        "npm",
+        "cross-spawn",
+        "redos",
+        "dompurify",
+        "mxss",
+        "axios",
+        "ssrf",
+        "prototype pollution",
+        "__proto__",
+        "execfile"
+      ],
+      "description": "Verified patches for Node.js/npm ecosystem vulnerabilities including CVE-2024-21538 (cross-spawn ReDoS), CVE-2024-45801 (DOMPurify mXSS depth clobbering), CVE-2024-39338 (Axios SSRF), and Object.create(null) prototype pollution elimination.",
+      "file": "cve-nodejs-prototype-pollution-ssrf.md",
+      "scope": "module",
+      "module": "javascript"
+    },
+    {
+      "id": "lang-php-secure-coding",
+      "title": "PHP Secure Coding Module: php.ini baseline, banned functions, Composer supply chain, Laravel & WordPress",
+      "category": "language-guide",
+      "lawNumber": null,
+      "scope": "module",
+      "module": "php",
+      "severity": "HIGH",
+      "cvss": 8.5,
+      "cves": [
+        "CWE-89",
+        "CWE-502",
+        "CWE-78"
+      ],
+      "languages": [
+        "php",
+        "laravel",
+        "wordpress",
+        "composer"
+      ],
+      "tags": [
+        "php",
+        "php.ini",
+        "disable_functions",
+        "composer audit",
+        "laravel",
+        "wordpress",
+        "unserialize",
+        "pdo",
+        "wpdb",
+        "nonce"
+      ],
+      "description": "PHP 8.x applied to the 7 laws: php.ini production baseline, dangerous constructs to ban, Composer supply chain, Laravel and WordPress specifics.",
+      "file": "lang-php-secure-coding.md"
+    },
+    {
+      "id": "lang-javascript-secure-coding",
+      "title": "JavaScript / TypeScript (Node.js) Secure Coding Module: Express hardening, banned constructs, npm supply chain",
+      "category": "language-guide",
+      "lawNumber": null,
+      "scope": "module",
+      "module": "javascript",
+      "severity": "HIGH",
+      "cvss": 8.5,
+      "cves": [
+        "CWE-79",
+        "CWE-78",
+        "CWE-1321"
+      ],
+      "languages": [
+        "javascript",
+        "typescript",
+        "nodejs"
+      ],
+      "tags": [
+        "javascript",
+        "typescript",
+        "node",
+        "nodejs",
+        "express",
+        "helmet",
+        "npm",
+        "eval",
+        "innerhtml",
+        "react",
+        "dangerouslysetinnerhtml",
+        "prototype pollution"
+      ],
+      "description": "Node.js/TypeScript applied to the 7 laws: hardened Express skeleton, banned constructs (eval, exec, innerHTML), schema validation, npm supply chain.",
+      "file": "lang-javascript-secure-coding.md"
+    },
+    {
+      "id": "lang-python-secure-coding",
+      "title": "Python Secure Coding Module: Django/Flask/FastAPI settings, banned constructs, pip supply chain",
+      "category": "language-guide",
+      "lawNumber": null,
+      "scope": "module",
+      "module": "python",
+      "severity": "HIGH",
+      "cvss": 8.5,
+      "cves": [
+        "CWE-89",
+        "CWE-502",
+        "CWE-78"
+      ],
+      "languages": [
+        "python",
+        "django",
+        "flask",
+        "fastapi"
+      ],
+      "tags": [
+        "python",
+        "django",
+        "flask",
+        "fastapi",
+        "pickle",
+        "yaml",
+        "subprocess",
+        "pip-audit",
+        "jinja2",
+        "secrets"
+      ],
+      "description": "Python applied to the 7 laws: Django/Flask production settings, banned constructs (pickle, shell=True, unsafe yaml), pip hash-pinned installs.",
+      "file": "lang-python-secure-coding.md"
+    },
+    {
+      "id": "lang-java-secure-coding",
+      "title": "Java Secure Coding Module: Spring Security baseline, banned constructs, Maven/Gradle supply chain",
+      "category": "language-guide",
+      "lawNumber": null,
+      "scope": "module",
+      "module": "java",
+      "severity": "HIGH",
+      "cvss": 8.5,
+      "cves": [
+        "CWE-89",
+        "CWE-502",
+        "CWE-611"
+      ],
+      "languages": [
+        "java",
+        "spring"
+      ],
+      "tags": [
+        "java",
+        "spring",
+        "spring boot",
+        "spring security",
+        "preparedstatement",
+        "jpa",
+        "objectinputstream",
+        "xxe",
+        "maven",
+        "gradle",
+        "dependency-check"
+      ],
+      "description": "Java/Spring applied to the 7 laws: Spring Security baseline, session cookies, banned constructs, OWASP Dependency-Check.",
+      "file": "lang-java-secure-coding.md"
+    },
+    {
+      "id": "lang-go-secure-coding",
+      "title": "Go Secure Coding Module: hardened http.Server, banned constructs, govulncheck supply chain",
+      "category": "language-guide",
+      "lawNumber": null,
+      "scope": "module",
+      "module": "go",
+      "severity": "HIGH",
+      "cvss": 8.5,
+      "cves": [
+        "CWE-89",
+        "CWE-78",
+        "CWE-22"
+      ],
+      "languages": [
+        "go",
+        "golang"
+      ],
+      "tags": [
+        "go",
+        "golang",
+        "html/template",
+        "database/sql",
+        "os/exec",
+        "filepath",
+        "govulncheck",
+        "http.server",
+        "maxbytesreader"
+      ],
+      "description": "Go applied to the 7 laws: server timeouts, html/template, os/exec without a shell, path checks, govulncheck.",
+      "file": "lang-go-secure-coding.md"
+    },
+    {
+      "id": "lang-csharp-secure-coding",
+      "title": "C# / .NET Secure Coding Module: ASP.NET Core baseline, banned constructs, NuGet supply chain",
+      "category": "language-guide",
+      "lawNumber": null,
+      "scope": "module",
+      "module": "csharp",
+      "severity": "HIGH",
+      "cvss": 8.5,
+      "cves": [
+        "CWE-89",
+        "CWE-502",
+        "CWE-352"
+      ],
+      "languages": [
+        "csharp",
+        "dotnet",
+        "aspnet"
+      ],
+      "tags": [
+        "csharp",
+        "c#",
+        "dotnet",
+        ".net",
+        "asp.net",
+        "aspnet",
+        "entity framework",
+        "dapper",
+        "binaryformatter",
+        "antiforgery",
+        "razor",
+        "nuget"
+      ],
+      "description": "C#/.NET applied to the 7 laws: ASP.NET Core baseline, EF Core/Dapper parameters, antiforgery, BinaryFormatter ban, NuGet lock files.",
+      "file": "lang-csharp-secure-coding.md"
+    },
+    {
+      "id": "server-apache-htaccess-hardening",
+      "title": "Apache .htaccess Hardening Module: root + every subdirectory, uploads, headers",
+      "category": "server-guide",
+      "lawNumber": null,
+      "scope": "module",
+      "module": "apache",
+      "severity": "CRITICAL",
+      "cvss": 9,
+      "cves": [
+        "CWE-548",
+        "CWE-434"
+      ],
+      "languages": [
+        "apache",
+        "htaccess"
+      ],
+      "tags": [
+        "apache",
+        "htaccess",
+        "options -indexes",
+        "directoryindex disabled",
+        "filesmatch",
+        "redirectmatch",
+        "uploads",
+        "403",
+        "index of",
+        "headers",
+        "hsts"
+      ],
+      "description": "Canonical Apache .htaccess blocks: project root, internal folders, uploads, security headers, HTTPS redirect and verification commands.",
+      "file": "server-apache-htaccess-hardening.md"
+    },
+    {
+      "id": "server-nginx-hardening",
+      "title": "Nginx Hardening Module: autoindex off, sensitive locations, uploads without execution, headers and rate limits",
+      "category": "server-guide",
+      "lawNumber": null,
+      "scope": "module",
+      "module": "nginx",
+      "severity": "CRITICAL",
+      "cvss": 9,
+      "cves": [
+        "CWE-548",
+        "CWE-434"
+      ],
+      "languages": [
+        "nginx"
+      ],
+      "tags": [
+        "nginx",
+        "autoindex",
+        "location",
+        "server_tokens",
+        "limit_req",
+        "fastcgi",
+        "uploads",
+        "403",
+        "headers",
+        "try_files"
+      ],
+      "description": "Nginx equivalents of the laws: autoindex off, dotfile/sensitive-extension denial, uploads without script execution, headers, request limits.",
+      "file": "server-nginx-hardening.md"
+    }
+  ],
+  "modules": {
+    "php": {
+      "label": "PHP / Laravel / WordPress",
+      "kind": "language",
+      "guides": [
+        "lang-php-secure-coding",
+        "cve-php-rce-argument-injection"
+      ]
+    },
+    "javascript": {
+      "label": "JavaScript / TypeScript (Node.js)",
+      "kind": "language",
+      "guides": [
+        "lang-javascript-secure-coding",
+        "cve-nodejs-prototype-pollution-ssrf"
+      ]
+    },
+    "python": {
+      "label": "Python",
+      "kind": "language",
+      "guides": [
+        "lang-python-secure-coding"
+      ]
+    },
+    "java": {
+      "label": "Java / Spring",
+      "kind": "language",
+      "guides": [
+        "lang-java-secure-coding",
+        "cve-java-spring-deserialization-rce"
+      ]
+    },
+    "go": {
+      "label": "Go",
+      "kind": "language",
+      "guides": [
+        "lang-go-secure-coding"
+      ]
+    },
+    "csharp": {
+      "label": "C# / .NET",
+      "kind": "language",
+      "guides": [
+        "lang-csharp-secure-coding"
+      ]
+    },
+    "apache": {
+      "label": "Apache (.htaccess)",
+      "kind": "server",
+      "guides": [
+        "server-apache-htaccess-hardening"
+      ]
+    },
+    "nginx": {
+      "label": "Nginx",
+      "kind": "server",
+      "guides": [
+        "server-nginx-hardening"
+      ]
+    }
+  }
+}

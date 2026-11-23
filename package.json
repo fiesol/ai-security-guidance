@@ -1,0 +1,48 @@
+{
+  "name": "ai-security-guidance",
+  "version": "1.0.0",
+  "description": "Mandatory Security Laws, Directory/Uploads Hardening (.htaccess/403), and Verified CVE Patches for AI Coding Agents (Antigravity, Cursor, Claude Code, VS Code, Gemini CLI).",
+  "type": "module",
+  "bin": {
+    "ai-security-guidance": "./bin/cli.mjs"
+  },
+  "main": "./src/index.mjs",
+  "files": [
+    "bin/",
+    "src/",
+    "rules/",
+    "templates/",
+    "README.md",
+    "LICENSE",
+    "!**/.htaccess",
+    "!**/index.html"
+  ],
+  "scripts": {
+    "test": "node ./tests/cli.test.mjs",
+    "start": "node ./bin/cli.mjs"
+  },
+  "keywords": [
+    "ai-security",
+    "agent-skills",
+    "cybersecurity",
+    "owasp",
+    "htaccess-hardening",
+    "cve-patches",
+    "antigravity",
+    "cursor",
+    "claude-code",
+    "copilot",
+    "gemini-cli",
+    "fiesol"
+  ],
+  "author": "Fiesol Security Engineering (https://fiesol.cl/ai-security-guidance/)",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/fiesol/ai-security-guidance.git"
+  },
+  "homepage": "https://fiesol.cl/ai-security-guidance/",
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

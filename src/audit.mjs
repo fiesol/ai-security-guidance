@@ -5,6 +5,7 @@ import path from 'node:path';
 export const SEVERITIES = ['CRITICAL', 'HIGH', 'MEDIUM'];
 
 const SKIP_DIRS = new Set(['.git', 'node_modules', 'vendor', '.cache', '__pycache__', '.venv', 'venv', 'target', 'obj']);
+const DIR_CHECK_EXCLUDE = new Set(['.agents', '.cursor', '.claude', '.github', '.vscode', '.idea', 'src', 'tests', 'migrations', 'prisma', 'node_modules']);
 const CODE_EXTS = new Set(['.php', '.phtml', '.inc', '.js', '.mjs', '.cjs', '.jsx', '.ts', '.tsx', '.py', '.java', '.go', '.cs']);
 const UPLOAD_DIRS = new Set(['uploads', 'upload', 'images', 'img', 'media', 'files', 'attachments']);
 const STATIC_DIRS = new Set(['assets', 'static']);
@@ -143,13 +144,18 @@ export function runAudit(rootDir, options = {}) {
     const name = path.basename(dir).toLowerCase();
 
     if (!skipChecks.has('dirs')) {
-      const { hasIndex, hasNoIndexes } = dirIsProtected(dir);
-      if (!hasIndex && !hasNoIndexes) {
-        add('HIGH', 'DIR_UNPROTECTED', 'Directory has neither a 403/index file nor ".htaccess" with "Options -Indexes" (listing/"Index of" exposure)', dir);
-      } else if (!hasNoIndexes) {
-        add('MEDIUM', 'DIR_NO_INDEXES_RULE', 'Directory has no ".htaccess" with "Options -Indexes" (relies only on an index file)', dir);
-      } else if (!hasIndex) {
-        add('MEDIUM', 'DIR_NO_403_INDEX', 'Directory has no 403 index.html fallback (relies only on .htaccess overrides)', dir);
+      const relLower = relSegments.map((s) => s.toLowerCase());
+      const isExcludedFromDirCheck = dir !== root && (DIR_CHECK_EXCLUDE.has(name) || relLower.some((s) => DIR_CHECK_EXCLUDE.has(s)));
+
+      if (!isExcludedFromDirCheck) {
+        const { hasIndex, hasNoIndexes } = dirIsProtected(dir);
+        if (!hasIndex && !hasNoIndexes) {
+          add('HIGH', 'DIR_UNPROTECTED', 'Directory has neither a 403/index file nor ".htaccess" with "Options -Indexes" (listing/"Index of" exposure)', dir);
+        } else if (!hasNoIndexes) {
+          add('MEDIUM', 'DIR_NO_INDEXES_RULE', 'Directory has no ".htaccess" with "Options -Indexes" (relies only on an index file)', dir);
+        } else if (!hasIndex) {
+          add('MEDIUM', 'DIR_NO_403_INDEX', 'Directory has no 403 index.html fallback (relies only on .htaccess overrides)', dir);
+        }
       }
 
       if (dir === root) {
@@ -273,7 +279,120 @@ export function runAudit(rootDir, options = {}) {
   };
 }
 
-export function formatAuditReport(result) {
+const REMEDIATION_MAP = {
+  DIR_UNPROTECTED: 'Run `npx github:fiesol/ai-security-guidance harden-dir . --recursive` (or configure Nginx `autoindex off;`) so every web-accessible directory returns 403 instead of listing files.',
+  DIR_NO_INDEXES_RULE: 'Add `Options -Indexes -MultiViews` to `.htaccess` in this directory (or `autoindex off;` on Nginx).',
+  DIR_NO_403_INDEX: 'Add a static 403 Forbidden `index.html` fallback inside this directory.',
+  ROOT_SENSITIVE_FILES_NOT_BLOCKED: 'Block dotfiles (`.env`, `.git*`) and sensitive extensions (`.sql`, `.bak`, `.log`, `.md`, `.ini`) in the root `.htaccess` or Nginx server block.',
+  RESOURCE_DIR_SCRIPTS_ALLOWED: 'Disable script execution in upload/media/asset folders (`php_flag engine off`, `RemoveHandler`, `<FilesMatch>` deny rules, or Nginx `location ~* \\.php$ { deny all; }`).',
+  RESOURCE_DIR_EXECUTABLE_FILE: 'Remove executable scripts from upload/media directories immediately and validate future uploads by magic bytes + random UUID filenames.',
+  SECRET_NOT_GITIGNORED: 'Add this secret file pattern to `.gitignore` immediately and rotate any exposed credentials if already committed.',
+  SECRET_WEB_EXPOSED: 'Move secret files outside the web root and block dotfiles via `.htaccess` / Nginx.',
+  SECRET_AWS_KEY: 'Remove the hard-coded AWS access key, rotate it in IAM immediately, and load credentials from environment variables.',
+  SECRET_PRIVATE_KEY: 'Remove private key material from source code, rotate the key pair, and inject secrets via environment/secret manager.',
+  SECRET_HARDCODED_CREDENTIAL: 'Replace the hard-coded secret with an environment variable (`getenv` / `process.env`) stored outside version control.',
+  GITIGNORE_MISSING: 'Create a `.gitignore` at the project root excluding `.env*`, `*.pem`, `*.key`, `*.log`, and `*.gz`.',
+  CODE_EVAL: 'Eliminate `eval()` and replace with safe parsing, explicit dispatch maps, or structured expressions.',
+  CODE_UNSERIALIZE: 'Replace `unserialize()` with `json_decode($input, true, 512, JSON_THROW_ON_ERROR)` and strict schema validation.',
+  CODE_PICKLE: 'Replace `pickle`/`marshal`/`yaml.load` with `json.loads` or `yaml.safe_load`.',
+  CODE_BINARYFORMATTER: 'Migrate away from `BinaryFormatter` to `System.Text.Json` with explicit DTO types.',
+  CODE_OBJECTINPUTSTREAM: 'Replace Java `ObjectInputStream` with JSON deserialization or enforce a strict `ObjectInputFilter` allowlist.',
+  CODE_INCLUDE_USER_INPUT: 'Never pass request input to `include`/`require`. Map allowed views through a strict hardcoded allowlist.',
+  CODE_SHELL_EXEC_PHP: 'Avoid shell execution; if unavoidable, use `proc_open` with an explicit argument array (no shell interpolation) and strict allowlists.',
+  CODE_SHELL_EXEC_PY: 'Use `subprocess.run([...], shell=False)` with validated arguments instead of `os.system` or `shell=True`.',
+  CODE_SHELL_EXEC_JS: 'Use `child_process.execFile` / `spawn` with an argument array (`shell: false`) instead of `exec`/`execSync`.',
+  CODE_SHELL_EXEC_JAVA: 'Use `ProcessBuilder` with separate argument strings and validated inputs instead of `Runtime.exec(String)`.',
+  CODE_SHELL_EXEC_GO: 'Call binaries directly with `exec.Command(bin, arg1, arg2)` without invoking `sh`/`bash`/`cmd`.',
+  CODE_SHELL_EXEC_CS: 'Set `UseShellExecute = false` and pass arguments via `ProcessStartInfo.ArgumentList`.',
+  CODE_NEW_FUNCTION: 'Remove `new Function()` and replace with static functions or safe data-driven logic.',
+  CODE_SQL_CONCAT: 'Convert string-concatenated SQL into parameterized prepared statements (`PDO::prepare` with `ATTR_EMULATE_PREPARES => false`, `$1`, `?`).',
+  CODE_SQL_INTERPOLATION: 'Convert interpolated SQL into parameterized prepared statements; use an allowlist map for dynamic column/sort names.',
+  CODE_XSS_REACT: 'Avoid `dangerouslySetInnerHTML`; render text nodes or sanitize HTML with DOMPurify before rendering.',
+  CODE_XSS_INNERHTML: 'Replace `.innerHTML =` with `.textContent =` or safe DOM element creation (`document.createElement`).',
+  CODE_XSS_DOCWRITE: 'Remove `document.write()` and update the DOM using safe text nodes.',
+  CODE_XSS_ECHO_REQUEST: 'Escape all dynamic output with `htmlspecialchars($val, ENT_QUOTES | ENT_SUBSTITUTE, "UTF-8")`.',
+  CODE_UPLOAD_RAW_NAME: 'Validate file magic bytes (`finfo_file`), reject double extensions, and save under a random UUID/SHA-256 filename.',
+  CODE_TLS_VERIFY_OFF: 'Re-enable TLS certificate verification and configure a valid CA bundle instead of disabling peer verification.',
+  CODE_XSS_RAW_HELPERS: 'Avoid `Html.Raw` / `mark_safe` on untrusted data; sanitize strictly before marking safe.',
+};
+
+export function getRemediationSteps(findingId) {
+  return REMEDIATION_MAP[findingId] || 'Review this finding against the 7 Universal Security Laws at https://fiesol.cl/ai-security-guidance/';
+}
+
+export function resolveAuditReportPath(rootDir) {
+  const root = path.resolve(rootDir);
+  const skillDir = path.join(root, '.agents', 'skills', 'security-shield');
+  if (fs.existsSync(skillDir) && fs.statSync(skillDir).isDirectory()) {
+    return {
+      absPath: path.join(skillDir, 'AUDIT-REPORT.md'),
+      relPath: '.agents/skills/security-shield/AUDIT-REPORT.md',
+    };
+  }
+  return {
+    absPath: path.join(root, 'SECURITY-AUDIT-REPORT.md'),
+    relPath: 'SECURITY-AUDIT-REPORT.md',
+  };
+}
+
+export function buildAgentRemediationPrompt(relReportPath) {
+  return `Lee ${relReportPath} y corrige los hallazgos CRITICAL y HIGH aplicando las 7 Leyes de Seguridad sin romper la lógica de negocio. Pide confirmación antes de tocar archivos .env, certificados o configuración de servidor.`;
+}
+
+export function writeAuditReportMarkdown(result) {
+  const { absPath, relPath } = resolveAuditReportPath(result.root);
+  const prompt = buildAgentRemediationPrompt(relPath);
+  const nowIso = new Date().toISOString();
+
+  const lines = [
+    '# AI Security Guidance — Audit Report',
+    '',
+    `- **Generated:** ${nowIso}`,
+    `- **Project Root:** \`${toPosix(result.root)}\``,
+    `- **Scanned:** ${result.stats.directories} directories, ${result.stats.files} files (${result.stats.codeFiles} code files)`,
+    `- **Result:** ${result.passed ? 'PASS (exit 0)' : 'FAIL (exit 2)'} (\`--fail-on=${result.failOn}\`)`,
+    '- **Official Standard & Guides:** [https://fiesol.cl/ai-security-guidance/](https://fiesol.cl/ai-security-guidance/) · [7 Security Laws](https://fiesol.cl/ai-security-guidance/#security-laws) · [Verified CVEs](https://fiesol.cl/ai-security-guidance/#verified-cves)',
+    '',
+    '## Severity Summary',
+    '',
+    '| Severity | Count |',
+    '| --- | ---: |',
+    `| CRITICAL | ${result.counts.CRITICAL} |`,
+    `| HIGH | ${result.counts.HIGH} |`,
+    `| MEDIUM | ${result.counts.MEDIUM} |`,
+    '',
+  ];
+
+  for (const sev of SEVERITIES) {
+    const list = result.findings.filter((f) => f.severity === sev);
+    lines.push(`## ${sev} (${list.length})`, '');
+    if (list.length === 0) {
+      lines.push('_No findings in this severity._', '');
+      continue;
+    }
+    for (const f of list) {
+      const loc = f.line ? `\`${f.path}:${f.line}\`` : `\`${f.path}\``;
+      lines.push(`- **[${f.id}]** ${loc} — ${f.message}`);
+      lines.push(`  - **Remediation:** ${getRemediationSteps(f.id)}`);
+    }
+    lines.push('');
+  }
+
+  lines.push(
+    '## Prompt listo para tu Agente IDE',
+    '',
+    '```text',
+    prompt,
+    '```',
+    ''
+  );
+
+  fs.mkdirSync(path.dirname(absPath), { recursive: true });
+  fs.writeFileSync(absPath, lines.join('\n'), 'utf8');
+  return { absPath, relPath, prompt };
+}
+
+export function formatAuditReport(result, reportInfo = null) {
   const out = [];
   out.push('AI Security Guidance — project audit');
   out.push(`Root:    ${result.root}`);
@@ -283,13 +402,38 @@ export function formatAuditReport(result) {
   for (const sev of SEVERITIES) {
     const list = result.findings.filter((f) => f.severity === sev);
     out.push(`${sev} (${list.length})`);
-    for (const f of list) out.push(`  [${f.id}] ${f.path}${f.line ? ':' + f.line : ''} — ${f.message}`);
-    if (list.length === 0) out.push('  none');
+    if (list.length === 0) {
+      out.push('  none');
+      out.push('');
+      continue;
+    }
+    const nonDir = list.filter((f) => f.id !== 'DIR_UNPROTECTED');
+    const dirUnprotected = list.filter((f) => f.id === 'DIR_UNPROTECTED');
+
+    for (const f of nonDir) {
+      out.push(`  [${f.id}] ${f.path}${f.line ? ':' + f.line : ''} — ${f.message}`);
+    }
+    if (dirUnprotected.length > 0) {
+      const sample = dirUnprotected.slice(0, 5);
+      for (const f of sample) {
+        out.push(`  [${f.id}] ${f.path} — ${f.message}`);
+      }
+      if (dirUnprotected.length > 5) {
+        out.push(`  ... (+${dirUnprotected.length - 5} more unprotected directories, total ${dirUnprotected.length}; fix all with: npx github:fiesol/ai-security-guidance harden-dir . --recursive)`);
+      }
+    }
     out.push('');
   }
   out.push(`Summary: ${result.counts.CRITICAL} critical, ${result.counts.HIGH} high, ${result.counts.MEDIUM} medium — fail-on=${result.failOn} → ${result.passed ? 'PASS (exit 0)' : 'FAIL (exit 2)'}`);
   if (!result.passed || result.findings.length > 0) {
     out.push('Fix directory findings with: npx github:fiesol/ai-security-guidance harden-dir . --recursive');
+  }
+  if (reportInfo && reportInfo.relPath) {
+    out.push('');
+    out.push(`Actionable report written to: ${reportInfo.relPath}`);
+    out.push('');
+    out.push('=== Prompt listo para tu Agente IDE ===');
+    out.push(reportInfo.prompt);
   }
   return out.join('\n');
 }

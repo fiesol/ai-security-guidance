@@ -41,9 +41,12 @@ Recursively scans your project from the root for:
 ```sh
 npx github:fiesol/ai-security-guidance audit
 npx github:fiesol/ai-security-guidance audit --fail-on=high --json
+npx github:fiesol/ai-security-guidance audit --prompt
 ```
 
-Exits with code `2` when findings meet or exceed `--fail-on` (`critical` by default).
+- Automatically writes an actionable Markdown report to `.agents/skills/security-shield/AUDIT-REPORT.md` (or `./SECURITY-AUDIT-REPORT.md` if `install` has not been run yet), grouped by `CRITICAL`, `HIGH`, and `MEDIUM` with concrete remediation steps (skip with `--no-report` or `--json`).
+- Prints a ready-to-paste **IDE Agent remediation prompt** at the end of the audit summary (or outputs **only** the prompt with `--prompt` for direct piping/copying to your AI coding agent).
+- Exits with code `2` when findings meet or exceed `--fail-on` (`critical` by default).
 
 ---
 

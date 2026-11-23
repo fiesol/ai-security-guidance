@@ -117,6 +117,8 @@ console.log('=== Running Fiesol AI Security Guidance CLI Test Suite ===\n');
   try {
     fs.mkdirSync(path.join(tmpProj, 'uploads'), { recursive: true });
     fs.mkdirSync(path.join(tmpProj, 'config'), { recursive: true });
+    fs.mkdirSync(path.join(tmpProj, 'src'), { recursive: true });
+    fs.mkdirSync(path.join(tmpProj, '.agents', 'skills', 'security-shield'), { recursive: true });
     fs.writeFileSync(path.join(tmpProj, '.env'), 'DB_PASS=secret123456\n', 'utf8');
     fs.writeFileSync(path.join(tmpProj, 'bad.php'), '<?php $x = unserialize($_GET["d"]); eval($_POST["c"]);\n', 'utf8');
 
@@ -125,10 +127,18 @@ console.log('=== Running Fiesol AI Security Guidance CLI Test Suite ===\n');
     assert.equal(badAudit.exitCode, 2, 'Vulnerable project must fail audit with exitCode 2');
     const ids = new Set(badAudit.findings.map((f) => f.id));
     assert.ok(ids.has('DIR_UNPROTECTED'), 'Must detect unprotected root/subdirectories');
+    assert.ok(!badAudit.findings.some((f) => f.id === 'DIR_UNPROTECTED' && (f.path === 'src' || f.path.startsWith('.agents'))), 'Must exclude src and .agents from DIR_UNPROTECTED noise');
     assert.ok(ids.has('RESOURCE_DIR_SCRIPTS_ALLOWED'), 'Must detect uploads dir without script block');
     assert.ok(ids.has('SECRET_NOT_GITIGNORED'), 'Must detect .env missing from .gitignore');
     assert.ok(ids.has('SECRET_WEB_EXPOSED'), 'Must detect .env not blocked by .htaccess');
     assert.ok(ids.has('CODE_UNSERIALIZE') && ids.has('CODE_EVAL'), 'Must detect unserialize() and eval()');
+
+    // CLI audit writes .agents/skills/security-shield/AUDIT-REPORT.md and supports --prompt
+    assert.equal(await runCli(['audit', '--path', tmpProj, '--prompt']), 2);
+    const reportPath = path.join(tmpProj, '.agents', 'skills', 'security-shield', 'AUDIT-REPORT.md');
+    assert.ok(fs.existsSync(reportPath), 'Must write .agents/skills/security-shield/AUDIT-REPORT.md');
+    const reportMd = fs.readFileSync(reportPath, 'utf8');
+    assert.ok(reportMd.includes('CODE_UNSERIALIZE') && reportMd.includes('https://fiesol.cl/ai-security-guidance/'));
 
     // Now fix the project using hardenTree + .gitignore + clean code
     hardenTree(tmpProj, { preserve: false });

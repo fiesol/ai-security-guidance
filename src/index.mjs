@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { searchRules, retrieveRules, listRules, loadCatalog } from './search.mjs';
 import { installSecurityGuidance, hardenDirectory, hardenTree, detectProjectModules, parseLangList } from './installer.mjs';
-import { runAudit, formatAuditReport } from './audit.mjs';
+import { runAudit, formatAuditReport, writeAuditReportMarkdown, resolveAuditReportPath, buildAgentRemediationPrompt } from './audit.mjs';
 import { syncCves, DEFAULT_FEED_URL } from './sync.mjs';
 
 const OFFICIAL_PORTAL_URL = 'https://fiesol.cl/ai-security-guidance/';
@@ -77,6 +77,8 @@ export function parseCliArgs(argv) {
     force: false,
     noWrite: false,
     noOpen: false,
+    noReport: false,
+    prompt: false,
     agent: null,
     target: null,
     category: null,
@@ -103,6 +105,8 @@ export function parseCliArgs(argv) {
     else if (arg === '--force') flags.force = true;
     else if (arg === '--no-write') flags.noWrite = true;
     else if (arg === '--no-open') flags.noOpen = true;
+    else if (arg === '--no-report') flags.noReport = true;
+    else if (arg === '--prompt') flags.prompt = true;
     else if (arg === '--limit' && i + 1 < argv.length) flags.limit = Number.parseInt(argv[++i], 10) || 5;
     else if (arg.startsWith('--') && arg.includes('=')) {
       const eq = arg.indexOf('=');
@@ -136,12 +140,14 @@ Commands:
     --target <dir>               Target project root directory (defaults to cwd)
     --no-open                    Do not open the official documentation in the default browser
 
-  audit                          Recursive local scanner (no dependencies) starting at the project root
+  audit                          Recursive local scanner (generates AUDIT-REPORT.md & IDE Agent prompt)
     --path <dir>                 Project root to audit (defaults to cwd)
     --fail-on <level>            critical (default) | high | medium | none   -> exit code 2 when reached
     --skip <list>                dirs,secrets,code
     --ignore <list>              directory names to skip
-    --json                       Structured report
+    --prompt                     Print only the ready-to-use IDE agent remediation prompt to stdout
+    --no-report                  Skip writing AUDIT-REPORT.md / SECURITY-AUDIT-REPORT.md
+    --json                       Structured JSON report (skips writing Markdown report)
 
   sync-cves                      Download the latest human-verified CVE alerts (${DEFAULT_FEED_URL})
     --url <url>                  Alternative feed URL (https, or http on localhost)
@@ -243,7 +249,22 @@ export async function runCli(argv) {
         skip: flags.skip ? flags.skip.split(',').map((s) => s.trim()).filter(Boolean) : [],
         ignore: flags.ignore ? flags.ignore.split(',').map((s) => s.trim()).filter(Boolean) : [],
       });
-      console.log(flags.json ? JSON.stringify(result, null, 2) : formatAuditReport(result));
+      if (flags.prompt) {
+        const reportInfo = flags.noReport
+          ? (() => {
+              const { relPath } = resolveAuditReportPath(root);
+              return { relPath, prompt: buildAgentRemediationPrompt(relPath) };
+            })()
+          : writeAuditReportMarkdown(result);
+        console.log(reportInfo.prompt);
+        return result.exitCode;
+      }
+      if (flags.json) {
+        console.log(JSON.stringify(result, null, 2));
+      } else {
+        const reportInfo = flags.noReport ? null : writeAuditReportMarkdown(result);
+        console.log(formatAuditReport(result, reportInfo));
+      }
       return result.exitCode;
     }
 

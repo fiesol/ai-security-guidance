@@ -181,7 +181,14 @@ console.log('=== Running Fiesol AI Security Guidance CLI Test Suite ===\n');
     ],
   };
 
+  let seenUserAgent = '';
   const server = http.createServer((req, res) => {
+    seenUserAgent = String(req.headers['user-agent'] || '');
+    if (req.url === '/fail-503') {
+      res.writeHead(503, { 'Content-Type': 'text/plain' });
+      res.end('Service Unavailable');
+      return;
+    }
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(sampleFeed));
   });
@@ -195,12 +202,22 @@ console.log('=== Running Fiesol AI Security Guidance CLI Test Suite ===\n');
       targetDir: tmpSyncDir,
       ecosystem: 'php',
     });
+    assert.equal(seenUserAgent, 'Fiesol-AISec-CLI/1.0 (+https://fiesol.cl/ai-security-guidance)', 'Must send explicit User-Agent');
+    assert.equal(res.offlineFallback, false);
     assert.equal(res.total, 1, 'Valid items count must be 1');
     assert.equal(res.dropped, 1, 'Malformed/untrusted feed item must be dropped');
     assert.equal(res.shown, 1);
     assert.ok(fs.existsSync(path.join(tmpSyncDir, '.agents/skills/security-shield/cve-feed/latest-cves.json')));
     assert.ok(fs.existsSync(path.join(tmpSyncDir, '.agents/skills/security-shield/cve-feed/LATEST-CVES.md')));
-    console.log('[PASS] 6. Verified CVE Feed Sync (sync-cves + Schema/Origin Validation) Verified');
+
+    const fallbackRes = await syncCves({
+      url: `http://127.0.0.1:${port}/fail-503`,
+      targetDir: tmpSyncDir,
+      write: false,
+    });
+    assert.equal(fallbackRes.offlineFallback, true, 'Non-200 must silently fall back to offline catalog');
+    assert.ok(fallbackRes.total > 0, 'Offline fallback catalog must return bundled CVEs');
+    console.log('[PASS] 6. Verified CVE Feed Sync (User-Agent, Schema/Origin Validation & Offline Fallback) Verified');
   } finally {
     server.close();
     fs.rmSync(tmpSyncDir, { recursive: true, force: true });

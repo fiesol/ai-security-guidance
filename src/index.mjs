@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -5,6 +6,31 @@ import { searchRules, retrieveRules, listRules, loadCatalog } from './search.mjs
 import { installSecurityGuidance, hardenDirectory, hardenTree, detectProjectModules, parseLangList } from './installer.mjs';
 import { runAudit, formatAuditReport } from './audit.mjs';
 import { syncCves, DEFAULT_FEED_URL } from './sync.mjs';
+
+const OFFICIAL_PORTAL_URL = 'https://fiesol.cl/ai-security-guidance/';
+
+/**
+ * Opens the official documentation URL in the system default browser using native OS
+ * commands without external dependencies, detached and silently ignoring any errors.
+ */
+export function openOfficialDocs(url = OFFICIAL_PORTAL_URL) {
+  try {
+    let child;
+    if (process.platform === 'win32') {
+      child = spawn('cmd', ['/c', 'start', '', url], { detached: true, stdio: 'ignore', windowsHide: true });
+    } else if (process.platform === 'darwin') {
+      child = spawn('open', [url], { detached: true, stdio: 'ignore' });
+    } else {
+      child = spawn('xdg-open', [url], { detached: true, stdio: 'ignore' });
+    }
+    if (child) {
+      child.on('error', () => {});
+      child.unref();
+    }
+  } catch {
+    // Silent fallback when no desktop browser is available
+  }
+}
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -50,6 +76,7 @@ export function parseCliArgs(argv) {
     recursive: false,
     force: false,
     noWrite: false,
+    noOpen: false,
     agent: null,
     target: null,
     category: null,
@@ -75,6 +102,7 @@ export function parseCliArgs(argv) {
     else if (arg === '--recursive' || arg === '-r') flags.recursive = true;
     else if (arg === '--force') flags.force = true;
     else if (arg === '--no-write') flags.noWrite = true;
+    else if (arg === '--no-open') flags.noOpen = true;
     else if (arg === '--limit' && i + 1 < argv.length) flags.limit = Number.parseInt(argv[++i], 10) || 5;
     else if (arg.startsWith('--') && arg.includes('=')) {
       const eq = arg.indexOf('=');
@@ -106,6 +134,7 @@ Commands:
     --full                       Core + the complete multi-language catalog
     --agent <name>               antigravity | cursor | claude | vscode | gemini | all
     --target <dir>               Target project root directory (defaults to cwd)
+    --no-open                    Do not open the official documentation in the default browser
 
   audit                          Recursive local scanner (no dependencies) starting at the project root
     --path <dir>                 Project root to audit (defaults to cwd)
@@ -185,7 +214,15 @@ export async function runCli(argv) {
         for (const f of result.filesWritten) {
           console.log(`  - ${f.path} (${f.status})`);
         }
+        console.log('\nOfficial Documentation:');
+        console.log(`  - Portal:          ${OFFICIAL_PORTAL_URL}`);
+        console.log(`  - 7 Security Laws: ${OFFICIAL_PORTAL_URL}#security-laws`);
+        console.log(`  - Verified CVEs:   ${OFFICIAL_PORTAL_URL}#verified-cves`);
         console.log('\nNext steps: `npx ai-security-guidance audit` · `npx ai-security-guidance sync-cves`');
+
+        if (!flags.noOpen && process.stdout.isTTY === true && !process.env.CI) {
+          openOfficialDocs(OFFICIAL_PORTAL_URL);
+        }
       }
       return 0;
     }
@@ -221,7 +258,8 @@ export async function runCli(argv) {
         if (flags.json) {
           console.log(JSON.stringify(result, null, 2));
         } else {
-          console.log(`[sync-cves] ${result.shown}/${result.total} verified alert(s) from ${result.url}` + (result.dropped ? ` (${result.dropped} invalid item(s) dropped)` : ''));
+          const originDesc = result.offlineFallback ? 'local offline catalog (remote unavailable)' : result.url;
+          console.log(`[sync-cves] ${result.shown}/${result.total} verified alert(s) from ${originDesc}` + (result.dropped ? ` (${result.dropped} invalid item(s) dropped)` : ''));
           for (const i of result.items) {
             console.log(`  ${i.id}  ${i.severity.padEnd(8)} CVSS ${i.cvss.toFixed(1)}  ${i.ecosystem.padEnd(9)} ${i.title.en.slice(0, 80)}`);
           }

@@ -1,37 +1,45 @@
 # AI Security Guidance (`ai-security-guidance`)
 
-> **Universal Security Laws, Multi-Language Security Modules, Recursive Directory Hardening (`.htaccess` / `403`), Local Project Audit Scanner & Verified CVE Feed for AI Coding Agents.**  
-> Developed by **Fiesol** — [https://fiesol.cl/ai-security-guidance/](https://fiesol.cl/ai-security-guidance/)
+> **Universal Security Laws, Multi-Language Security Modules, Recursive Directory Hardening (`.htaccess` / Nginx / `403`), Local Project Audit Scanner & Verified CVE Feed for Any AI Coding Agent.**  
+> Developed by **Fiesol SpA** — [https://fiesol.cl/ai-security-guidance/](https://fiesol.cl/ai-security-guidance/)
 
-`ai-security-guidance` is a **100% English, zero-dependency, token-optimized CLI and Agent Skill package** that installs the **7 Universal Security Laws** plus **only the language/server modules your project actually uses**, keeping your AI agent's context window lean.
+`ai-security-guidance` is a **100% English, zero-dependency, local-first, token-optimized CLI and Agent Skill package** that installs the **7 Universal Security Laws** (applicable to **any programming language or framework**, including Rust, Ruby, C/C++, Swift, Kotlin, Dart, PHP, JavaScript/TypeScript, Python, Java, Go, and C#/.NET) plus **only the specialized language/server modules your project actually uses**, keeping your AI agent's context window lean.
 
 ---
 
 ## Quick Start
 
-### 1. Smart Multi-Language Install (`Antigravity`, `Cursor`, `Claude Code`, `VS Code`, `Gemini CLI`)
+### 1. Smart Multi-Language Install (Universal AI Agents, CLIs & IDEs)
+
+Compatible with **any AI coding agent, CLI, or code editor capable of reading Markdown files (`AGENTS.md` / `SKILL.md`)** — whether listed here or not — including **Antigravity, Cursor, Claude Code, GitHub Copilot (VS Code), Windsurf, Gemini CLI, Cline, OpenCode**, and future tools.
 
 ```sh
-# Auto-detect project languages (composer.json, package.json, requirements.txt, pom.xml, go.mod, *.csproj, .htaccess, nginx.conf)
+# Install via npm (auto-detects your project stack from manifests & config files)
 npx ai-security-guidance install
 
-# Explicit language/server modules (Core 7 Laws + selected modules only)
-npx ai-security-guidance install --lang=php,python
-npx ai-security-guidance install --lang=javascript,go,nginx --agent cursor
+# Or run directly from GitHub without waiting for a registry mirror
+npx github:fiesol/ai-security-guidance install
 
-# Full multi-language catalog
+# Pick explicit language/server modules (7 Universal Laws + selected modules only)
+npx ai-security-guidance install --lang=javascript,python
+npx ai-security-guidance install --lang=go,java,nginx --agent cursor
+
+# Install the complete multi-language & web-server catalog
 npx ai-security-guidance install --full --agent all
 ```
 
-Supported modules: `php`, `javascript` (`js`, `ts`, `node`), `python` (`py`), `java` (`spring`), `go` (`golang`), `csharp` (`cs`, `dotnet`), `apache`, `nginx`.
+- **Universal Core (Always Installed):** The **7 Universal Security Laws** apply to **any language or framework** (including Rust, Ruby, C/C++, Swift, Kotlin, Dart, etc.).
+- **Specialized Modules (On-Demand / Auto-Detected):** Deep stack-specific rules for `javascript` (`js`, `ts`, `node`), `python` (`py`), `go` (`golang`), `java` (`spring`), `csharp` (`cs`, `dotnet`), `php`, `apache`, and `nginx`.
+
+---
 
 ### 2. Local Security Audit Scanner (`audit`)
 
 Recursively scans your project from the root for:
 - Any directory (starting at the project root) missing `Options -Indexes` / `403` `index.html` protection.
-- Upload/image/asset directories without script-execution blocking.
+- Upload/image/asset directories without script-execution blocking (`.php`, `.py`, `.jsp`, `.aspx`, `.sh`, etc.).
 - Exposed `.env` / secret files missing from `.gitignore` or unblocked by `.htaccess`.
-- Dangerous code patterns (`unserialize(`, `eval(`, `exec(`, `shell_exec(`, `pickle.loads(`, `BinaryFormatter`, SQL concatenation, `dangerouslySetInnerHTML`, `innerHTML =`, etc.).
+- Dangerous code patterns across stacks (`eval(`, unsafe deserialization such as `unserialize(` / `pickle.loads(` / `BinaryFormatter`, shell execution, SQL string concatenation, `dangerouslySetInnerHTML`, `innerHTML =`, etc.).
 
 ```sh
 npx ai-security-guidance audit
@@ -39,6 +47,8 @@ npx ai-security-guidance audit --fail-on=high --json
 ```
 
 Exits with code `2` when findings meet or exceed `--fail-on` (`critical` by default).
+
+---
 
 ### 3. Recursive Directory Hardening (`harden-dir`)
 
@@ -48,25 +58,29 @@ npx ai-security-guidance harden-dir ./uploads ./images --mode uploads
 npx ai-security-guidance harden-dir ./config ./database --mode deny-all
 ```
 
+---
+
 ### 4. Sync Latest Human-Verified CVEs (`sync-cves`)
 
-Downloads the static JSON feed of human-verified advisories from `https://fiesol.cl/ai-security-guidance/feed/latest-cves.json` into `.agents/skills/security-shield/cve-feed/`:
+Downloads the static JSON feed of human-verified advisories (sourced strictly from **NIST NVD**, **CISA KEV**, and reviewed **GitHub Security Advisories**) from `https://fiesol.cl/ai-security-guidance/feed/latest-cves.json` into `.agents/skills/security-shield/cve-feed/`:
 
 ```sh
 npx ai-security-guidance sync-cves
-npx ai-security-guidance sync-cves --ecosystem=php,javascript
+npx ai-security-guidance sync-cves --ecosystem=javascript,java
 ```
+
+---
 
 ### 5. Search & Retrieve Guides On-Demand
 
 ```sh
 npx ai-security-guidance search "uploads htaccess 403" --json
-npx ai-security-guidance retrieve "law-01-directory-uploads-hardening,lang-php-secure-coding"
-npx ai-security-guidance list --module php
+npx ai-security-guidance retrieve "law-01-directory-uploads-hardening,lang-python-secure-coding"
+npx ai-security-guidance list --module javascript
 ```
 
 ---
 
 ## License
 
-MIT © [Fiesol](https://fiesol.cl/ai-security-guidance/)
+MIT © [Fiesol SpA](https://fiesol.cl/ai-security-guidance/)

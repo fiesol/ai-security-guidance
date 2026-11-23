@@ -14,18 +14,15 @@
 Compatible with **any AI coding agent, CLI, or code editor capable of reading Markdown files (`AGENTS.md` / `SKILL.md`)** — whether listed here or not — including **Antigravity, Cursor, Claude Code, GitHub Copilot (VS Code), Windsurf, Gemini CLI, Cline, OpenCode**, and future tools.
 
 ```sh
-# Install via npm (auto-detects your project stack from manifests & config files)
-npx ai-security-guidance install
-
-# Or run directly from GitHub without waiting for a registry mirror
+# Install directly from GitHub (auto-detects your project stack from manifests & config files)
 npx github:fiesol/ai-security-guidance install
 
 # Pick explicit language/server modules (7 Universal Laws + selected modules only)
-npx ai-security-guidance install --lang=javascript,python
-npx ai-security-guidance install --lang=go,java,nginx --agent cursor
+npx github:fiesol/ai-security-guidance install --lang=javascript,python
+npx github:fiesol/ai-security-guidance install --lang=go,java,nginx --agent cursor
 
 # Install the complete multi-language & web-server catalog
-npx ai-security-guidance install --full --agent all
+npx github:fiesol/ai-security-guidance install --full --agent all
 ```
 
 - **Universal Core (Always Installed):** The **7 Universal Security Laws** apply to **any language or framework** (including Rust, Ruby, C/C++, Swift, Kotlin, Dart, etc.).
@@ -42,8 +39,8 @@ Recursively scans your project from the root for:
 - Dangerous code patterns across stacks (`eval(`, unsafe deserialization such as `unserialize(` / `pickle.loads(` / `BinaryFormatter`, shell execution, SQL string concatenation, `dangerouslySetInnerHTML`, `innerHTML =`, etc.).
 
 ```sh
-npx ai-security-guidance audit
-npx ai-security-guidance audit --fail-on=high --json
+npx github:fiesol/ai-security-guidance audit
+npx github:fiesol/ai-security-guidance audit --fail-on=high --json
 ```
 
 Exits with code `2` when findings meet or exceed `--fail-on` (`critical` by default).
@@ -53,9 +50,9 @@ Exits with code `2` when findings meet or exceed `--fail-on` (`critical` by defa
 ### 3. Recursive Directory Hardening (`harden-dir`)
 
 ```sh
-npx ai-security-guidance harden-dir . --recursive
-npx ai-security-guidance harden-dir ./uploads ./images --mode uploads
-npx ai-security-guidance harden-dir ./config ./database --mode deny-all
+npx github:fiesol/ai-security-guidance harden-dir . --recursive
+npx github:fiesol/ai-security-guidance harden-dir ./uploads ./images --mode uploads
+npx github:fiesol/ai-security-guidance harden-dir ./config ./database --mode deny-all
 ```
 
 ---
@@ -65,8 +62,8 @@ npx ai-security-guidance harden-dir ./config ./database --mode deny-all
 Downloads the static JSON feed of human-verified advisories (sourced strictly from **NIST NVD**, **CISA KEV**, and reviewed **GitHub Security Advisories**) from `https://fiesol.cl/ai-security-guidance/feed/latest-cves.json` into `.agents/skills/security-shield/cve-feed/`:
 
 ```sh
-npx ai-security-guidance sync-cves
-npx ai-security-guidance sync-cves --ecosystem=javascript,java
+npx github:fiesol/ai-security-guidance sync-cves
+npx github:fiesol/ai-security-guidance sync-cves --ecosystem=javascript,java
 ```
 
 ---
@@ -74,9 +71,9 @@ npx ai-security-guidance sync-cves --ecosystem=javascript,java
 ### 5. Search & Retrieve Guides On-Demand
 
 ```sh
-npx ai-security-guidance search "uploads htaccess 403" --json
-npx ai-security-guidance retrieve "law-01-directory-uploads-hardening,lang-python-secure-coding"
-npx ai-security-guidance list --module javascript
+npx github:fiesol/ai-security-guidance search "uploads htaccess 403" --json
+npx github:fiesol/ai-security-guidance retrieve "law-01-directory-uploads-hardening,lang-python-secure-coding"
+npx github:fiesol/ai-security-guidance list --module javascript
 ```
 
 ---

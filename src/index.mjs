@@ -125,7 +125,7 @@ AI Security Guidance CLI v${version} — Fiesol (https://fiesol.cl/ai-security-g
 Universal Security Laws, language/server modules, project audit & verified CVE feed for AI agents.
 
 Usage:
-  npx ai-security-guidance <command> [options]
+  npx github:fiesol/ai-security-guidance <command> [options]
 
 Commands:
   install                        Install the Universal Core (7 Laws) + language modules
@@ -160,11 +160,11 @@ Commands:
     --force                      Overwrite existing .htaccess / index files (recursive mode keeps them by default)
 
 Examples:
-  npx ai-security-guidance install
-  npx ai-security-guidance install --lang=php,python
-  npx ai-security-guidance audit --fail-on=high
-  npx ai-security-guidance harden-dir . --recursive
-  npx ai-security-guidance sync-cves --ecosystem=php
+  npx github:fiesol/ai-security-guidance install
+  npx github:fiesol/ai-security-guidance install --lang=php,python
+  npx github:fiesol/ai-security-guidance audit --fail-on=high
+  npx github:fiesol/ai-security-guidance harden-dir . --recursive
+  npx github:fiesol/ai-security-guidance sync-cves --ecosystem=php
 `.trim();
   console.log(text);
 }
@@ -218,7 +218,7 @@ export async function runCli(argv) {
         console.log(`  - Portal:          ${OFFICIAL_PORTAL_URL}`);
         console.log(`  - 7 Security Laws: ${OFFICIAL_PORTAL_URL}#security-laws`);
         console.log(`  - Verified CVEs:   ${OFFICIAL_PORTAL_URL}#verified-cves`);
-        console.log('\nNext steps: `npx ai-security-guidance audit` · `npx ai-security-guidance sync-cves`');
+        console.log('\nNext steps: `npx github:fiesol/ai-security-guidance audit` · `npx github:fiesol/ai-security-guidance sync-cves`');
 
         if (!flags.noOpen && process.stdout.isTTY === true && !process.env.CI) {
           openOfficialDocs(OFFICIAL_PORTAL_URL);
@@ -276,12 +276,12 @@ export async function runCli(argv) {
     case 'search': {
       const query = args.join(' ').trim();
       if (!query) {
-        console.error('Error: Missing search query. Usage: npx ai-security-guidance search "<query>"');
+        console.error('Error: Missing search query. Usage: npx github:fiesol/ai-security-guidance search "<query>"');
         return 1;
       }
       const results = searchRules(query, { limit: flags.limit });
       if (!flags.json && results.length === 0) {
-        console.log(`No matching security guides found for "${query}". Try \`npx ai-security-guidance list\`.`);
+        console.log(`No matching security guides found for "${query}". Try \`npx github:fiesol/ai-security-guidance list\`.`);
       } else {
         console.log(JSON.stringify(results, null, 2));
       }
@@ -291,7 +291,7 @@ export async function runCli(argv) {
     case 'retrieve': {
       const idsArg = args.join(',');
       if (!idsArg) {
-        console.error('Error: Missing guide ID(s). Usage: npx ai-security-guidance retrieve "<id1>,<id2>"');
+        console.error('Error: Missing guide ID(s). Usage: npx github:fiesol/ai-security-guidance retrieve "<id1>,<id2>"');
         return 1;
       }
       const { found, missing } = retrieveRules(idsArg);
@@ -339,7 +339,7 @@ export async function runCli(argv) {
     case 'harden-dir': {
       if (args.length === 0) {
         console.error(
-          'Error: Provide at least one directory path. Usage: npx ai-security-guidance harden-dir ./uploads --mode uploads | harden-dir . --recursive'
+          'Error: Provide at least one directory path. Usage: npx github:fiesol/ai-security-guidance harden-dir ./uploads --mode uploads | harden-dir . --recursive'
         );
         return 1;
       }

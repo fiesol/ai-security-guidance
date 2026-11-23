@@ -289,7 +289,7 @@ export function formatAuditReport(result) {
   }
   out.push(`Summary: ${result.counts.CRITICAL} critical, ${result.counts.HIGH} high, ${result.counts.MEDIUM} medium — fail-on=${result.failOn} → ${result.passed ? 'PASS (exit 0)' : 'FAIL (exit 2)'}`);
   if (!result.passed || result.findings.length > 0) {
-    out.push('Fix directory findings with: npx ai-security-guidance harden-dir . --recursive');
+    out.push('Fix directory findings with: npx github:fiesol/ai-security-guidance harden-dir . --recursive');
   }
   return out.join('\n');
 }

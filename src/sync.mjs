@@ -105,7 +105,7 @@ function buildOfflineFallbackFeed() {
         official_url: `https://nvd.nist.gov/vuln/detail/${cveId}`,
         title: { en: clip(rule.title, 255), es: '' },
         summary: { en: clip(rule.description, 1500), es: '' },
-        remediation: `Run: npx ai-security-guidance retrieve "${rule.id}"`,
+        remediation: `Run: npx github:fiesol/ai-security-guidance retrieve "${rule.id}"`,
         published_at: '',
         guide_url: {
           en: `https://fiesol.cl/ai-security-guidance/guides/${rule.id}.html`,
@@ -195,7 +195,7 @@ export async function syncCves(options = {}) {
     const sourceLabel = offlineFallback ? 'offline-catalog' : (url.origin + url.pathname);
     fs.writeFileSync(jsonPath, JSON.stringify({ schema_version: 1, source: sourceLabel, offline_fallback: offlineFallback, generated_at: generatedAt, items: filtered }, null, 2) + '\n', 'utf8');
     const md = [
-      '# Latest verified CVEs (synced by `npx ai-security-guidance sync-cves`)',
+      '# Latest verified CVEs (synced by `npx github:fiesol/ai-security-guidance sync-cves`)',
       '',
       `Source: ${sourceLabel} · feed generated: ${generatedAt || 'n/a'} · items: ${filtered.length}`,
       '',

@@ -159,7 +159,7 @@ export function detectProjectModules(targetDir) {
 function renderModulesBlock(moduleIds) {
   const registry = getModuleRegistry();
   if (moduleIds.length === 0) {
-    return '_None detected — the Universal Core (7 Laws) is active. Add modules with `npx ai-security-guidance install --lang=php,python` or `--full`._';
+    return '_None detected — the Universal Core (7 Laws) is active. Add modules with `npx github:fiesol/ai-security-guidance install --lang=php,python` or `--full`._';
   }
   return moduleIds
     .map((id) => `- \`${id}\` — ${registry[id].label} → \`${MODULES_DIR_REL}/${id}.md\``)

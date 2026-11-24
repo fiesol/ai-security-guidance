@@ -96,6 +96,262 @@ const SECRET_NAME_RE = /^(?:\.env(?:\..+)?|id_rsa|id_ed25519|credentials\.json|s
 const SECRET_SAFE_RE = /\.(?:example|sample|template|dist)$/i;
 
 /**
+ * Compares two dotted semantic versions (e.g. "4.5.9" vs "4.6.1").
+ * Returns -1 if a < b, 0 if equal, 1 if a > b, or null if either is not numeric semver.
+ */
+export function compareSemver(a, b) {
+  const parse = (v) => {
+    const clean = String(v || '').trim().replace(/^[vV^~=><\s]+/, '').split(/[-+]/)[0];
+    if (!/^\d+(?:\.\d+)*$/.test(clean)) return null;
+    return clean.split('.').map((n) => Number.parseInt(n, 10));
+  };
+  const pa = parse(a);
+  const pb = parse(b);
+  if (!pa || !pb) return null;
+  const len = Math.max(pa.length, pb.length);
+  for (let i = 0; i < len; i++) {
+    const na = pa[i] ?? 0;
+    const nb = pb[i] ?? 0;
+    if (na < nb) return -1;
+    if (na > nb) return 1;
+  }
+  return 0;
+}
+
+/**
+ * Evaluates whether an installed semantic version falls inside an affected range expression
+ * (supports "< 4.6.1", "<= 4.6.0", "= 4.5.9", ">= 1.0.0 < 4.6.1", and ";"-separated ranges).
+ */
+export function isVersionInAffectedRange(installedVersion, affectedRange) {
+  if (!installedVersion || !affectedRange) return false;
+  const clauses = String(affectedRange).split(/[;,]/).map((s) => s.trim()).filter(Boolean);
+  for (const clause of clauses) {
+    const constraints = [];
+    const re = /(<=|<|>=|>|=)?\s*v?(\d+\.\d+(?:\.\d+)*)/g;
+    let m;
+    while ((m = re.exec(clause)) !== null) {
+      constraints.push({ op: m[1] || '=', ver: m[2] });
+    }
+    if (constraints.length === 0) continue;
+    const matchesAll = constraints.every(({ op, ver }) => {
+      const cmp = compareSemver(installedVersion, ver);
+      if (cmp === null) return false;
+      if (op === '<') return cmp < 0;
+      if (op === '<=') return cmp <= 0;
+      if (op === '>') return cmp > 0;
+      if (op === '>=') return cmp >= 0;
+      return cmp === 0;
+    });
+    if (matchesAll) return true;
+  }
+  return false;
+}
+
+function normalizeComponentToken(str) {
+  return String(str || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+/**
+ * Extracts installed packages, plugins, and themes from local project manifests:
+ *   - npm: package.json, package-lock.json
+ *   - Composer: composer.json, composer.lock
+ *   - WordPress: wp-content/plugins/* (*.php, readme.txt), wp-content/themes/* (style.css)
+ */
+export function extractInstalledComponents(rootDir) {
+  const root = path.resolve(rootDir);
+  const items = [];
+  const seen = new Set();
+  const pushItem = (ecosystem, name, slug, version, file) => {
+    const cleanVer = String(version || '').trim().replace(/^[vV^~=\s]+/, '');
+    if (!name || !/^\d+\.\d+/.test(cleanVer)) return;
+    const key = `${ecosystem}:${normalizeComponentToken(name)}:${cleanVer}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    items.push({ ecosystem, name: String(name).trim(), slug: String(slug || '').trim(), version: cleanVer, file });
+  };
+
+  // 1) package.json
+  const pkgPath = path.join(root, 'package.json');
+  const pkgText = readText(pkgPath);
+  if (pkgText) {
+    try {
+      const pkg = JSON.parse(pkgText);
+      for (const sec of ['dependencies', 'devDependencies']) {
+        for (const [dep, ver] of Object.entries(pkg?.[sec] || {})) {
+          if (typeof ver === 'string') pushItem('Node.js', dep, dep, ver, pkgPath);
+        }
+      }
+    } catch { /* ignore invalid json */ }
+  }
+
+  // 2) package-lock.json
+  const lockPath = path.join(root, 'package-lock.json');
+  const lockText = readText(lockPath);
+  if (lockText) {
+    try {
+      const lock = JSON.parse(lockText);
+      for (const [pkgKey, meta] of Object.entries(lock?.packages || {})) {
+        if (!pkgKey || !meta || typeof meta.version !== 'string') continue;
+        const idx = pkgKey.lastIndexOf('node_modules/');
+        const name = idx !== -1 ? pkgKey.slice(idx + 'node_modules/'.length) : pkgKey;
+        if (name) pushItem('Node.js', name, name, meta.version, lockPath);
+      }
+    } catch { /* ignore invalid json */ }
+  }
+
+  // 3) composer.json
+  const compPath = path.join(root, 'composer.json');
+  const compText = readText(compPath);
+  if (compText) {
+    try {
+      const comp = JSON.parse(compText);
+      for (const [dep, ver] of Object.entries(comp?.require || {})) {
+        if (dep === 'php' || dep.startsWith('ext-') || typeof ver !== 'string') continue;
+        pushItem('PHP', dep, dep.split('/').pop() || dep, ver, compPath);
+      }
+    } catch { /* ignore invalid json */ }
+  }
+
+  // 4) composer.lock
+  const compLockPath = path.join(root, 'composer.lock');
+  const compLockText = readText(compLockPath);
+  if (compLockText) {
+    try {
+      const cl = JSON.parse(compLockText);
+      for (const list of [cl?.packages || [], cl?.['packages-dev'] || []]) {
+        for (const p of list) {
+          if (p?.name && p?.version) pushItem('PHP', p.name, String(p.name).split('/').pop() || p.name, p.version, compLockPath);
+        }
+      }
+    } catch { /* ignore invalid json */ }
+  }
+
+  // 5) WordPress plugins (wp-content/plugins/*/*.php and readme.txt)
+  const wpPluginsDir = path.join(root, 'wp-content', 'plugins');
+  if (fs.existsSync(wpPluginsDir) && fs.statSync(wpPluginsDir).isDirectory()) {
+    let dirs = [];
+    try { dirs = fs.readdirSync(wpPluginsDir, { withFileTypes: true }); } catch { dirs = []; }
+    for (const d of dirs) {
+      if (!d.isDirectory()) continue;
+      const pluginDir = path.join(wpPluginsDir, d.name);
+      const slug = d.name;
+      let foundPhp = false;
+      try {
+        for (const f of fs.readdirSync(pluginDir, { withFileTypes: true })) {
+          if (!f.isFile() || !f.name.toLowerCase().endsWith('.php')) continue;
+          const phpFile = path.join(pluginDir, f.name);
+          const head = (readText(phpFile) || '').slice(0, 8192);
+          const nameM = head.match(/^\s*\*?\s*Plugin Name:\s*(.+)$/im);
+          const verM = head.match(/^\s*\*?\s*Version:\s*([^\r\n]+)/im);
+          if (nameM && verM) {
+            pushItem('WordPress', nameM[1].trim(), slug, verM[1].trim(), phpFile);
+            foundPhp = true;
+            break;
+          }
+        }
+      } catch { /* ignore */ }
+      if (!foundPhp) {
+        const readmePath = path.join(pluginDir, 'readme.txt');
+        const head = (readText(readmePath) || '').slice(0, 8192);
+        const titleM = head.match(/^===\s*(.+?)\s*===/m);
+        const tagM = head.match(/^\s*Stable tag:\s*([^\r\n]+)/im);
+        if (tagM) {
+          pushItem('WordPress', titleM ? titleM[1].trim() : slug, slug, tagM[1].trim(), readmePath);
+        }
+      }
+    }
+  }
+
+  // 6) WordPress themes (wp-content/themes/*/style.css)
+  const wpThemesDir = path.join(root, 'wp-content', 'themes');
+  if (fs.existsSync(wpThemesDir) && fs.statSync(wpThemesDir).isDirectory()) {
+    let dirs = [];
+    try { dirs = fs.readdirSync(wpThemesDir, { withFileTypes: true }); } catch { dirs = []; }
+    for (const d of dirs) {
+      if (!d.isDirectory()) continue;
+      const cssPath = path.join(wpThemesDir, d.name, 'style.css');
+      const head = (readText(cssPath) || '').slice(0, 8192);
+      const nameM = head.match(/^\s*\*?\s*Theme Name:\s*(.+)$/im);
+      const verM = head.match(/^\s*\*?\s*Version:\s*([^\r\n]+)/im);
+      if (nameM && verM) {
+        pushItem('WordPress', nameM[1].trim(), d.name, verM[1].trim(), cssPath);
+      }
+    }
+  }
+
+  return items;
+}
+
+function ecosystemsCompatible(installedEco, cveEco) {
+  const a = String(installedEco || '').toLowerCase();
+  const b = String(cveEco || '').toLowerCase();
+  if (!b || b === 'multi') return true;
+  if (a === b) return true;
+  if (a === 'wordpress' && b === 'php') return true;
+  if (a === 'php' && (b === 'laravel' || b === 'wordpress' || b === 'composer')) return true;
+  if (a === 'node.js' && (b === 'javascript' || b === 'npm' || b === 'nodejs')) return true;
+  return false;
+}
+
+function correlateInstalledCves(root, add) {
+  const feedPath = path.join(root, '.agents', 'skills', 'security-shield', 'cve-feed', 'latest-cves.json');
+  const feedText = readText(feedPath);
+  if (!feedText) return;
+  let feed;
+  try {
+    feed = JSON.parse(feedText);
+  } catch {
+    return;
+  }
+  const cveItems = Array.isArray(feed?.items) ? feed.items : [];
+  if (cveItems.length === 0) return;
+
+  const components = extractInstalledComponents(root);
+  if (components.length === 0) return;
+
+  const emitted = new Set();
+  for (const cve of cveItems) {
+    const cveId = String(cve?.id || '');
+    const affRange = String(cve?.affected_versions || '');
+    if (!cveId || !affRange) continue;
+
+    const haystack = normalizeComponentToken([
+      cve?.title?.en || '',
+      cve?.title?.es || '',
+      cve?.affected_versions || '',
+      cve?.summary?.en || '',
+    ].join(' '));
+
+    for (const comp of components) {
+      if (!ecosystemsCompatible(comp.ecosystem, cve.ecosystem)) continue;
+      const normName = normalizeComponentToken(comp.name);
+      const normSlug = normalizeComponentToken(comp.slug);
+      const nameMatched = (normName.length >= 3 && haystack.includes(normName))
+        || (normSlug.length >= 4 && haystack.includes(normSlug));
+      if (!nameMatched) continue;
+
+      if (!isVersionInAffectedRange(comp.version, affRange)) continue;
+
+      const dedupKey = `${cveId}::${normName}`;
+      if (emitted.has(dedupKey)) continue;
+      emitted.add(dedupKey);
+
+      const sev = cve.severity === 'CRITICAL' ? 'CRITICAL' : 'HIGH';
+      const cvss = Number(cve.cvss || 0).toFixed(1);
+      const patched = String(cve.patched_versions || '').trim();
+      const patchHint = patched ? `Upgrade to ${patched}` : `Upgrade beyond ${affRange}`;
+      const guideUrl = cve?.guide_url?.en || 'https://fiesol.cl/ai-security-guidance/';
+      add(
+        sev,
+        'CVE_DEPENDENCY_MATCH',
+        `${cveId} (${sev}, CVSS ${cvss}): ${comp.name} ${comp.version} is within vulnerable range (${affRange}). ${patchHint} — ${guideUrl}`,
+        comp.file
+      );
+    }
+  }
+}
+
+/**
  * Recursively audits a project from its root.
  *
  * @param {string} rootDir
@@ -243,6 +499,10 @@ export function runAudit(rootDir, options = {}) {
 
   walk(root, []);
 
+  if (!skipChecks.has('cves')) {
+    correlateInstalledCves(root, add);
+  }
+
   if (!skipChecks.has('secrets')) {
     if (secretFiles.length > 0 && !gitignore.exists) {
       add('MEDIUM', 'GITIGNORE_MISSING', 'No .gitignore at the project root while secret files exist', root);
@@ -280,6 +540,7 @@ export function runAudit(rootDir, options = {}) {
 }
 
 const REMEDIATION_MAP = {
+  CVE_DEPENDENCY_MATCH: 'Update the affected dependency/plugin to the patched version listed above, verify lockfiles, and consult the verified advisory at https://fiesol.cl/ai-security-guidance/.',
   DIR_UNPROTECTED: 'Run `npx github:fiesol/ai-security-guidance harden-dir . --recursive` (or configure Nginx `autoindex off;`) so every web-accessible directory returns 403 instead of listing files.',
   DIR_NO_INDEXES_RULE: 'Add `Options -Indexes -MultiViews` to `.htaccess` in this directory (or `autoindex off;` on Nginx).',
   DIR_NO_403_INDEX: 'Add a static 403 Forbidden `index.html` fallback inside this directory.',

@@ -1,13 +1,77 @@
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { searchRules, retrieveRules, listRules, loadCatalog } from './search.mjs';
 import { installSecurityGuidance, hardenDirectory, hardenTree, detectProjectModules, parseLangList } from './installer.mjs';
-import { runAudit, formatAuditReport, writeAuditReportMarkdown, resolveAuditReportPath, buildAgentRemediationPrompt } from './audit.mjs';
+import { runAudit, formatAuditReport, writeAuditReportMarkdown, resolveAuditReportPath, buildAgentRemediationPrompt, compareSemver, isVersionInAffectedRange, extractInstalledComponents } from './audit.mjs';
 import { syncCves, DEFAULT_FEED_URL } from './sync.mjs';
 
 const OFFICIAL_PORTAL_URL = 'https://fiesol.cl/ai-security-guidance/';
+
+async function askYesNo(question, defaultYes = true) {
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+  const answer = await new Promise((resolve) => {
+    rl.question(question, (ans) => {
+      rl.close();
+      resolve(String(ans || '').trim().toLowerCase());
+    });
+  });
+  if (answer === '') return defaultYes;
+  return ['s', 'si', 'sí', 'y', 'yes'].includes(answer);
+}
+
+/**
+ * Attempts to copy text to the OS clipboard using native commands (silent fallback if unavailable).
+ */
+export function copyToClipboard(text) {
+  try {
+    if (process.platform === 'win32') {
+      const r = spawnSync('clip', [], { input: text, encoding: 'utf8', windowsHide: true });
+      return r.status === 0;
+    }
+    if (process.platform === 'darwin') {
+      const r = spawnSync('pbcopy', [], { input: text, encoding: 'utf8' });
+      return r.status === 0;
+    }
+    for (const [cmd, args] of [['xclip', ['-selection', 'clipboard']], ['xsel', ['--clipboard', '--input']]]) {
+      const r = spawnSync(cmd, args, { input: text, encoding: 'utf8' });
+      if (r.status === 0) return true;
+    }
+  } catch {
+    // Silent fallback when clipboard utilities are unavailable
+  }
+  return false;
+}
+
+async function maybeOfferAgentPrompt(auditResult, reportInfo, flags) {
+  if (
+    !auditResult ||
+    auditResult.findings.length === 0 ||
+    !reportInfo ||
+    !process.stdin.isTTY ||
+    !process.stdout.isTTY ||
+    flags.json ||
+    flags.prompt ||
+    process.env.CI
+  ) {
+    return;
+  }
+  const accepted = await askYesNo(
+    '\nPaso 3/3 — ¿Deseas generar y copiar el prompt listo para que tu Agente IDE repare estos hallazgos? [S/n]: ',
+    true
+  );
+  if (!accepted) return;
+
+  const copied = copyToClipboard(reportInfo.prompt);
+  if (copied) {
+    console.log('\n[✓] Prompt copiado al portapapeles. Pégalo en Antigravity, Cursor, Claude Code o Copilot:\n');
+  } else {
+    console.log('\n[i] Copia y pega el siguiente prompt en Antigravity, Cursor, Claude Code o Copilot:\n');
+  }
+  console.log(reportInfo.prompt);
+}
 
 /**
  * Opens the official documentation URL in the system default browser using native OS
@@ -77,6 +141,8 @@ export function parseCliArgs(argv) {
     force: false,
     noWrite: false,
     noOpen: false,
+    noAudit: false,
+    yes: false,
     noReport: false,
     prompt: false,
     agent: null,
@@ -105,6 +171,8 @@ export function parseCliArgs(argv) {
     else if (arg === '--force') flags.force = true;
     else if (arg === '--no-write') flags.noWrite = true;
     else if (arg === '--no-open') flags.noOpen = true;
+    else if (arg === '--no-audit') flags.noAudit = true;
+    else if (arg === '--yes' || arg === '-y') flags.yes = true;
     else if (arg === '--no-report') flags.noReport = true;
     else if (arg === '--prompt') flags.prompt = true;
     else if (arg === '--limit' && i + 1 < argv.length) flags.limit = Number.parseInt(argv[++i], 10) || 5;
@@ -132,13 +200,15 @@ Usage:
   npx github:fiesol/ai-security-guidance <command> [options]
 
 Commands:
-  install                        Install the Universal Core (7 Laws) + language modules
+  install                        Guided 3-step setup: install rules -> sync-cves + audit -> IDE Agent prompt
     (no flags)                   Auto-detect languages from composer.json, package.json, requirements.txt, pom.xml, go.mod, *.csproj ...
     --lang=php,python            Core + the listed modules (php, javascript, python, java, go, csharp, apache, nginx; aliases: js, ts, node, py, cs, dotnet ...)
     --full                       Core + the complete multi-language catalog
     --agent <name>               antigravity | cursor | claude | vscode | gemini | all
     --target <dir>               Target project root directory (defaults to cwd)
+    --no-audit                   Install files only; skip the interactive Step 2/3 sync-cves + audit assistant
     --no-open                    Do not open the official documentation in the default browser
+    --yes, -y                    Non-interactive mode (skip interactive prompts)
 
   audit                          Recursive local scanner (generates AUDIT-REPORT.md & IDE Agent prompt)
     --path <dir>                 Project root to audit (defaults to cwd)
@@ -229,6 +299,27 @@ export async function runCli(argv) {
         if (!flags.noOpen && process.stdout.isTTY === true && !process.env.CI) {
           openOfficialDocs(OFFICIAL_PORTAL_URL);
         }
+
+        // Guided Step 1 -> Step 2 interactive flow (TTY only, skipped with --no-audit / --yes / CI)
+        if (process.stdin.isTTY && process.stdout.isTTY && !flags.noAudit && !flags.yes && !process.env.CI) {
+          const runStep2 = await askYesNo(
+            '\nPaso 2/3 — ¿Deseas descargar los CVEs verificados y auditar este proyecto ahora? [S/n]: ',
+            true
+          );
+          if (runStep2) {
+            try {
+              const syncRes = await syncCves({ targetDir: result.targetDir, write: true });
+              const originDesc = syncRes.offlineFallback ? 'catálogo offline local' : syncRes.url;
+              console.log(`\n[sync-cves] ${syncRes.shown}/${syncRes.total} CVE(s) verificados sincronizados desde ${originDesc}`);
+            } catch (syncErr) {
+              console.log(`\n[sync-cves] Aviso: no fue posible sincronizar CVEs (${syncErr.message}). Continuando auditoría local...`);
+            }
+            const auditRes = runAudit(result.targetDir, { failOn: 'critical' });
+            const reportInfo = writeAuditReportMarkdown(auditRes);
+            console.log('\n' + formatAuditReport(auditRes, reportInfo));
+            await maybeOfferAgentPrompt(auditRes, reportInfo, flags);
+          }
+        }
       }
       return 0;
     }
@@ -264,6 +355,7 @@ export async function runCli(argv) {
       } else {
         const reportInfo = flags.noReport ? null : writeAuditReportMarkdown(result);
         console.log(formatAuditReport(result, reportInfo));
+        await maybeOfferAgentPrompt(result, reportInfo, flags);
       }
       return result.exitCode;
     }
@@ -394,4 +486,5 @@ export async function runCli(argv) {
 export {
   searchRules, retrieveRules, listRules, loadCatalog, installSecurityGuidance, hardenDirectory, hardenTree,
   detectProjectModules, parseLangList, runAudit, formatAuditReport, syncCves,
+  compareSemver, isVersionInAffectedRange, extractInstalledComponents,
 };

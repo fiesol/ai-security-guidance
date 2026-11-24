@@ -234,11 +234,57 @@ console.log('=== Running Fiesol AI Security Guidance CLI Test Suite ===\n');
   }
 }
 
-// 7. Verify CLI Dispatcher Exit Codes
+// 7. Verify CLI Dispatcher Exit Codes, --no-audit & Local CVE Dependency Correlation
 {
   assert.equal(await runCli(['--version']), 0);
   assert.equal(await runCli(['laws', '--json']), 0);
-  console.log('[PASS] 7. CLI Command Dispatcher Exit 0 Verified');
+
+  // 7a. Local CVE correlation: WPC Linked Variation for WooCommerce 4.5.9 vs < 4.6.1 (vulnerable) and 4.6.1 (safe)
+  const tmpCveProj = fs.mkdtempSync(path.join(os.tmpdir(), 'aisec-cve-corr-'));
+  try {
+    // Install with --no-audit --no-open in non-TTY
+    assert.equal(await runCli(['install', '--target', tmpCveProj, '--agent', 'antigravity', '--no-audit', '--no-open', '--json']), 0);
+
+    const feedDir = path.join(tmpCveProj, '.agents', 'skills', 'security-shield', 'cve-feed');
+    fs.mkdirSync(feedDir, { recursive: true });
+    fs.writeFileSync(path.join(feedDir, 'latest-cves.json'), JSON.stringify({
+      schema_version: 1,
+      items: [{
+        id: 'CVE-2026-55555',
+        source: 'NVD',
+        ecosystem: 'WordPress',
+        severity: 'CRITICAL',
+        cvss: 9.8,
+        affected_versions: '< 4.6.1',
+        patched_versions: '>= 4.6.1',
+        official_url: 'https://nvd.nist.gov/vuln/detail/CVE-2026-55555',
+        title: { en: 'WPC Linked Variation for WooCommerce plugin for WordPress RCE' },
+        summary: { en: 'The WPC Linked Variation for WooCommerce plugin for WordPress is vulnerable in versions before 4.6.1.' },
+        guide_url: { en: 'https://fiesol.cl/ai-security-guidance/guides/advisory-cve-2026-55555.html' },
+      }],
+    }), 'utf8');
+
+    const pluginDir = path.join(tmpCveProj, 'wp-content', 'plugins', 'wpc-linked-variation');
+    fs.mkdirSync(pluginDir, { recursive: true });
+    const pluginFile = path.join(pluginDir, 'wpc-linked-variation.php');
+    fs.writeFileSync(pluginFile, "<?php\n/*\nPlugin Name: WPC Linked Variation for WooCommerce\nVersion: 4.5.9\n*/\n", 'utf8');
+
+    const vulnAudit = runAudit(tmpCveProj, { failOn: 'critical', skip: ['dirs', 'secrets', 'code'] });
+    assert.equal(vulnAudit.exitCode, 2, 'Vulnerable WordPress plugin 4.5.9 (< 4.6.1) must fail audit');
+    const cveMatch = vulnAudit.findings.find((f) => f.id === 'CVE_DEPENDENCY_MATCH');
+    assert.ok(cveMatch, 'Must emit [CVE_DEPENDENCY_MATCH] finding');
+    assert.ok(cveMatch.message.includes('CVE-2026-55555') && cveMatch.message.includes('4.5.9') && cveMatch.message.includes('>= 4.6.1'));
+
+    // Upgrade plugin to 4.6.1 -> must NOT produce false positive
+    fs.writeFileSync(pluginFile, "<?php\n/*\nPlugin Name: WPC Linked Variation for WooCommerce\nVersion: 4.6.1\n*/\n", 'utf8');
+    const safeAudit = runAudit(tmpCveProj, { failOn: 'critical', skip: ['dirs', 'secrets', 'code'] });
+    assert.equal(safeAudit.exitCode, 0, 'Patched plugin 4.6.1 must NOT trigger false positive');
+    assert.equal(safeAudit.findings.filter((f) => f.id === 'CVE_DEPENDENCY_MATCH').length, 0);
+
+    console.log('[PASS] 7. CLI Dispatcher, --no-audit & Local CVE Dependency Correlation ([CVE_DEPENDENCY_MATCH]) Verified');
+  } finally {
+    fs.rmSync(tmpCveProj, { recursive: true, force: true });
+  }
 }
 
 console.log('\n=== ALL CLI TESTS PASSED (EXIT 0) ===');

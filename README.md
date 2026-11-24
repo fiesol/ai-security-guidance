@@ -14,8 +14,11 @@
 Compatible with **any AI coding agent, CLI, or code editor capable of reading Markdown files (`AGENTS.md` / `SKILL.md`)** — whether listed here or not — including **Antigravity, Cursor, Claude Code, GitHub Copilot (VS Code), Windsurf, Gemini CLI, Cline, OpenCode**, and future tools.
 
 ```sh
-# Install directly from GitHub (auto-detects your project stack from manifests & config files)
+# Guided 3-step setup directly from GitHub (install -> sync-cves + audit -> IDE Agent remediation prompt)
 npx github:fiesol/ai-security-guidance install
+
+# Install rules only (skip the interactive Step 2/3 sync-cves + audit assistant)
+npx github:fiesol/ai-security-guidance install --no-audit
 
 # Pick explicit language/server modules (7 Universal Laws + selected modules only)
 npx github:fiesol/ai-security-guidance install --lang=javascript,python
@@ -25,6 +28,7 @@ npx github:fiesol/ai-security-guidance install --lang=go,java,nginx --agent curs
 npx github:fiesol/ai-security-guidance install --full --agent all
 ```
 
+- **Guided 3-Step Interactive Flow:** In interactive terminals, `install` offers to automatically run `sync-cves` + `audit` (Step 2/3) and copy the ready-to-paste **IDE Agent remediation prompt** to your clipboard (Step 3/3). Use `--no-audit`, `--yes`, or `CI=true` for non-interactive automation.
 - **Universal Core (Always Installed):** The **7 Universal Security Laws** apply to **any language or framework** (including Rust, Ruby, C/C++, Swift, Kotlin, Dart, etc.).
 - **Specialized Modules (On-Demand / Auto-Detected):** Deep stack-specific rules for `javascript` (`js`, `ts`, `node`), `python` (`py`), `go` (`golang`), `java` (`spring`), `csharp` (`cs`, `dotnet`), `php`, `apache`, and `nginx`.
 
@@ -37,6 +41,7 @@ Recursively scans your project from the root for:
 - Upload/image/asset directories without script-execution blocking (`.php`, `.py`, `.jsp`, `.aspx`, `.sh`, etc.).
 - Exposed `.env` / secret files missing from `.gitignore` or unblocked by `.htaccess`.
 - Dangerous code patterns across stacks (`eval(`, unsafe deserialization such as `unserialize(` / `pickle.loads(` / `BinaryFormatter`, shell execution, SQL string concatenation, `dangerouslySetInnerHTML`, `innerHTML =`, etc.).
+- **Local Dependency & Plugin CVE Correlation (`[CVE_DEPENDENCY_MATCH]`):** Extracts installed versions from `package.json` / `package-lock.json`, `composer.json` / `composer.lock`, and WordPress `wp-content/plugins/*` & `wp-content/themes/*` and correlates them semantically against `.agents/skills/security-shield/cve-feed/latest-cves.json`.
 
 ```sh
 npx github:fiesol/ai-security-guidance audit

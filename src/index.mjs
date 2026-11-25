@@ -7,6 +7,7 @@ import { searchRules, retrieveRules, listRules, loadCatalog } from './search.mjs
 import { installSecurityGuidance, hardenDirectory, hardenTree, detectProjectModules, parseLangList } from './installer.mjs';
 import { runAudit, formatAuditReport, writeAuditReportMarkdown, resolveAuditReportPath, buildAgentRemediationPrompt, compareSemver, isVersionInAffectedRange, extractInstalledComponents } from './audit.mjs';
 import { syncCves, DEFAULT_FEED_URL } from './sync.mjs';
+import { detectCliLang, getCliMessages } from './i18n.mjs';
 
 const OFFICIAL_PORTAL_URL = 'https://fiesol.cl/ai-security-guidance/';
 
@@ -45,7 +46,7 @@ export function copyToClipboard(text) {
   return false;
 }
 
-async function maybeOfferAgentPrompt(auditResult, reportInfo, flags) {
+async function maybeOfferAgentPrompt(auditResult, reportInfo, flags, cliLang = 'en') {
   if (
     !auditResult ||
     auditResult.findings.length === 0 ||
@@ -58,18 +59,12 @@ async function maybeOfferAgentPrompt(auditResult, reportInfo, flags) {
   ) {
     return;
   }
-  const accepted = await askYesNo(
-    '\nPaso 3/3 — ¿Deseas generar y copiar el prompt listo para que tu Agente IDE repare estos hallazgos? [S/n]: ',
-    true
-  );
+  const msg = getCliMessages(cliLang);
+  const accepted = await askYesNo(msg.step3Prompt, true);
   if (!accepted) return;
 
   const copied = copyToClipboard(reportInfo.prompt);
-  if (copied) {
-    console.log('\n[✓] Prompt copiado al portapapeles. Pégalo en Antigravity, Cursor, Claude Code o Copilot:\n');
-  } else {
-    console.log('\n[i] Copia y pega el siguiente prompt en Antigravity, Cursor, Claude Code o Copilot:\n');
-  }
+  console.log(copied ? msg.copiedOk : msg.copiedFallback);
   console.log(reportInfo.prompt);
 }
 
@@ -116,6 +111,7 @@ const VALUE_FLAGS = {
   '--module': 'module',
   '--mode': 'mode',
   '--lang': 'lang',
+  '--ui-lang': 'uiLang',
   '--url': 'url',
   '--ecosystem': 'ecosystem',
   '--fail-on': 'failOn',
@@ -150,6 +146,7 @@ export function parseCliArgs(argv) {
     category: null,
     module: null,
     lang: null,
+    uiLang: null,
     url: null,
     ecosystem: null,
     failOn: null,
@@ -187,6 +184,12 @@ export function parseCliArgs(argv) {
     }
   }
 
+  // If --lang is explicitly 'en' or 'es', treat it as the CLI UI locale (not a programming module)
+  if (flags.lang && ['en', 'es'].includes(String(flags.lang).trim().toLowerCase())) {
+    flags.uiLang = String(flags.lang).trim().toLowerCase();
+    flags.lang = null;
+  }
+
   return { command: positional[0] || 'help', args: positional.slice(1), flags };
 }
 
@@ -208,6 +211,7 @@ Commands:
     --target <dir>               Target project root directory (defaults to cwd)
     --no-audit                   Install files only; skip the interactive Step 2/3 sync-cves + audit assistant
     --no-open                    Do not open the official documentation in the default browser
+    --lang <en|es>               Override CLI interactive language (defaults to English; auto-detects Spanish from locale)
     --yes, -y                    Non-interactive mode (skip interactive prompts)
 
   audit                          Recursive local scanner (generates AUDIT-REPORT.md & IDE Agent prompt)
@@ -253,6 +257,8 @@ Examples:
  */
 export async function runCli(argv) {
   const { command, args, flags } = parseCliArgs(argv);
+  const cliLang = detectCliLang(argv);
+  const msg = getCliMessages(cliLang);
 
   if (flags.version) {
     console.log(getPackageVersion());
@@ -302,22 +308,19 @@ export async function runCli(argv) {
 
         // Guided Step 1 -> Step 2 interactive flow (TTY only, skipped with --no-audit / --yes / CI)
         if (process.stdin.isTTY && process.stdout.isTTY && !flags.noAudit && !flags.yes && !process.env.CI) {
-          const runStep2 = await askYesNo(
-            '\nPaso 2/3 — ¿Deseas descargar los CVEs verificados y auditar este proyecto ahora? [S/n]: ',
-            true
-          );
+          const runStep2 = await askYesNo(msg.step2Prompt, true);
           if (runStep2) {
             try {
               const syncRes = await syncCves({ targetDir: result.targetDir, write: true });
-              const originDesc = syncRes.offlineFallback ? 'catálogo offline local' : syncRes.url;
-              console.log(`\n[sync-cves] ${syncRes.shown}/${syncRes.total} CVE(s) verificados sincronizados desde ${originDesc}`);
+              const originDesc = syncRes.offlineFallback ? msg.syncOfflineOrigin : syncRes.url;
+              console.log(msg.syncDone(syncRes.shown, syncRes.total, originDesc));
             } catch (syncErr) {
-              console.log(`\n[sync-cves] Aviso: no fue posible sincronizar CVEs (${syncErr.message}). Continuando auditoría local...`);
+              console.log(msg.syncWarn(syncErr.message));
             }
             const auditRes = runAudit(result.targetDir, { failOn: 'critical' });
-            const reportInfo = writeAuditReportMarkdown(auditRes);
-            console.log('\n' + formatAuditReport(auditRes, reportInfo));
-            await maybeOfferAgentPrompt(auditRes, reportInfo, flags);
+            const reportInfo = writeAuditReportMarkdown(auditRes, cliLang);
+            console.log('\n' + formatAuditReport(auditRes, reportInfo, cliLang));
+            await maybeOfferAgentPrompt(auditRes, reportInfo, flags, cliLang);
           }
         }
       }
@@ -344,18 +347,18 @@ export async function runCli(argv) {
         const reportInfo = flags.noReport
           ? (() => {
               const { relPath } = resolveAuditReportPath(root);
-              return { relPath, prompt: buildAgentRemediationPrompt(relPath) };
+              return { relPath, prompt: buildAgentRemediationPrompt(relPath, cliLang) };
             })()
-          : writeAuditReportMarkdown(result);
+          : writeAuditReportMarkdown(result, cliLang);
         console.log(reportInfo.prompt);
         return result.exitCode;
       }
       if (flags.json) {
         console.log(JSON.stringify(result, null, 2));
       } else {
-        const reportInfo = flags.noReport ? null : writeAuditReportMarkdown(result);
-        console.log(formatAuditReport(result, reportInfo));
-        await maybeOfferAgentPrompt(result, reportInfo, flags);
+        const reportInfo = flags.noReport ? null : writeAuditReportMarkdown(result, cliLang);
+        console.log(formatAuditReport(result, reportInfo, cliLang));
+        await maybeOfferAgentPrompt(result, reportInfo, flags, cliLang);
       }
       return result.exitCode;
     }
@@ -486,5 +489,5 @@ export async function runCli(argv) {
 export {
   searchRules, retrieveRules, listRules, loadCatalog, installSecurityGuidance, hardenDirectory, hardenTree,
   detectProjectModules, parseLangList, runAudit, formatAuditReport, syncCves,
-  compareSemver, isVersionInAffectedRange, extractInstalledComponents,
+  compareSemver, isVersionInAffectedRange, extractInstalledComponents, detectCliLang, getCliMessages,
 };

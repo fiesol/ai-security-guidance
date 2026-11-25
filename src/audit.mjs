@@ -1,6 +1,7 @@
 // aisec-audit-ignore-file: this scanner necessarily contains the dangerous patterns it searches for.
 import fs from 'node:fs';
 import path from 'node:path';
+import { getCliMessages } from './i18n.mjs';
 
 export const SEVERITIES = ['CRITICAL', 'HIGH', 'MEDIUM'];
 
@@ -596,13 +597,17 @@ export function resolveAuditReportPath(rootDir) {
   };
 }
 
-export function buildAgentRemediationPrompt(relReportPath) {
-  return `Lee ${relReportPath} y corrige los hallazgos CRITICAL y HIGH aplicando las 7 Leyes de Seguridad sin romper la lógica de negocio. Pide confirmación antes de tocar archivos .env, certificados o configuración de servidor.`;
+export function buildAgentRemediationPrompt(relReportPath, lang = 'en') {
+  if (lang === 'es') {
+    return `Lee ${relReportPath} y .agents/skills/security-shield/cve-feed/LATEST-CVES.md. Corrige todos los hallazgos CRITICAL y HIGH, aplicando los parches recomendados para los CVEs detectados en dependencias y las 7 Leyes de Seguridad sin romper la lógica de negocio. Pide confirmación antes de tocar archivos .env, certificados o configuración de servidor.`;
+  }
+  return `Read ${relReportPath} and .agents/skills/security-shield/cve-feed/LATEST-CVES.md. Remediate all CRITICAL and HIGH findings, applying the verified patches for detected dependency CVEs and enforcing the 7 Security Laws without breaking business logic. Ask for confirmation before modifying .env files, certificates, or server configuration.`;
 }
 
-export function writeAuditReportMarkdown(result) {
+export function writeAuditReportMarkdown(result, lang = 'en') {
   const { absPath, relPath } = resolveAuditReportPath(result.root);
-  const prompt = buildAgentRemediationPrompt(relPath);
+  const prompt = buildAgentRemediationPrompt(relPath, lang);
+  const msg = getCliMessages(lang);
   const nowIso = new Date().toISOString();
 
   const lines = [
@@ -640,7 +645,7 @@ export function writeAuditReportMarkdown(result) {
   }
 
   lines.push(
-    '## Prompt listo para tu Agente IDE',
+    msg.mdPromptHeading,
     '',
     '```text',
     prompt,
@@ -653,7 +658,8 @@ export function writeAuditReportMarkdown(result) {
   return { absPath, relPath, prompt };
 }
 
-export function formatAuditReport(result, reportInfo = null) {
+export function formatAuditReport(result, reportInfo = null, lang = 'en') {
+  const msg = getCliMessages(lang);
   const out = [];
   out.push('AI Security Guidance — project audit');
   out.push(`Root:    ${result.root}`);
@@ -691,9 +697,9 @@ export function formatAuditReport(result, reportInfo = null) {
   }
   if (reportInfo && reportInfo.relPath) {
     out.push('');
-    out.push(`Actionable report written to: ${reportInfo.relPath}`);
+    out.push(msg.reportWritten(reportInfo.relPath));
     out.push('');
-    out.push('=== Prompt listo para tu Agente IDE ===');
+    out.push(msg.promptHeader);
     out.push(reportInfo.prompt);
   }
   return out.join('\n');

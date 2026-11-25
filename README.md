@@ -17,6 +17,10 @@ Compatible with **any AI coding agent, CLI, or code editor capable of reading Ma
 # Guided 3-step setup directly from GitHub (install -> sync-cves + audit -> IDE Agent remediation prompt)
 npx github:fiesol/ai-security-guidance install
 
+# Force CLI interactive language (English is the universal default; Spanish auto-detects from es_* locales)
+npx github:fiesol/ai-security-guidance install --lang en
+npx github:fiesol/ai-security-guidance install --lang es
+
 # Install rules only (skip the interactive Step 2/3 sync-cves + audit assistant)
 npx github:fiesol/ai-security-guidance install --no-audit
 
@@ -29,6 +33,7 @@ npx github:fiesol/ai-security-guidance install --full --agent all
 ```
 
 - **Guided 3-Step Interactive Flow:** In interactive terminals, `install` offers to automatically run `sync-cves` + `audit` (Step 2/3) and copy the ready-to-paste **IDE Agent remediation prompt** to your clipboard (Step 3/3). Use `--no-audit`, `--yes`, or `CI=true` for non-interactive automation.
+- **Internationalization (`--lang <en|es>`):** Defaults to **English (`en`)** universally, automatically switches to **Spanish (`es`)** when the user's locale starts with `es` (`LC_ALL`, `LC_MESSAGES`, `LANG`, or system locale), and can always be overridden explicitly via `--lang en` or `--lang es`.
 - **Universal Core (Always Installed):** The **7 Universal Security Laws** apply to **any language or framework** (including Rust, Ruby, C/C++, Swift, Kotlin, Dart, etc.).
 - **Specialized Modules (On-Demand / Auto-Detected):** Deep stack-specific rules for `javascript` (`js`, `ts`, `node`), `python` (`py`), `go` (`golang`), `java` (`spring`), `csharp` (`cs`, `dotnet`), `php`, `apache`, and `nginx`.
 

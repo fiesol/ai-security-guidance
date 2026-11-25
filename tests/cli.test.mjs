@@ -16,6 +16,8 @@ import {
   runAudit,
   syncCves,
   runCli,
+  detectCliLang,
+  getCliMessages,
 } from '../src/index.mjs';
 
 console.log('=== Running Fiesol AI Security Guidance CLI Test Suite ===\n');
@@ -285,6 +287,33 @@ console.log('=== Running Fiesol AI Security Guidance CLI Test Suite ===\n');
   } finally {
     fs.rmSync(tmpCveProj, { recursive: true, force: true });
   }
+}
+
+// 8. Verify CLI Internationalization (EN Default + Auto ES Detection & --lang en|es Override)
+{
+  assert.equal(detectCliLang([], { LANG: 'en_US.UTF-8' }), 'en', 'en_US locale must resolve to en');
+  assert.equal(detectCliLang([], { LANG: 'fr_FR.UTF-8' }), 'en', 'Non-Spanish locale must default to en');
+  assert.equal(detectCliLang([], { LANG: 'es_CL.UTF-8' }), 'es', 'es_CL locale must auto-detect es');
+  assert.equal(detectCliLang([], { LC_ALL: 'es-ES.UTF-8', LANG: 'en_US.UTF-8' }), 'es', 'LC_ALL es-ES must take precedence');
+  assert.equal(detectCliLang(['install', '--lang', 'es'], { LANG: 'en_US.UTF-8' }), 'es', '--lang es must override en_US');
+  assert.equal(detectCliLang(['install', '--lang=es'], { LANG: 'en_US.UTF-8' }), 'es', '--lang=es must override en_US');
+  assert.equal(detectCliLang(['audit', '--lang', 'en'], { LANG: 'es_CL.UTF-8' }), 'en', '--lang en must override es_CL');
+  assert.equal(detectCliLang(['audit', '--lang=en'], { LANG: 'es_CL.UTF-8' }), 'en', '--lang=en must override es_CL');
+  assert.equal(
+    detectCliLang(['install', '--lang=php,python'], { LANG: 'en_US.UTF-8' }),
+    'en',
+    'Module --lang=php,python must not break UI language detection'
+  );
+
+  const enMsg = getCliMessages('en');
+  assert.ok(enMsg.step2Prompt.includes('Step 2/3') && enMsg.step2Prompt.includes('[Y/n]'), 'EN wizard Step 2/3 must be English');
+  assert.ok(enMsg.step3Prompt.includes('Step 3/3') && enMsg.step3Prompt.includes('[Y/n]'), 'EN wizard Step 3/3 must be English');
+
+  const esMsg = getCliMessages('es');
+  assert.ok(esMsg.step2Prompt.includes('Paso 2/3') && esMsg.step2Prompt.includes('[S/n]'), 'ES wizard Step 2/3 must be Spanish');
+  assert.ok(esMsg.step3Prompt.includes('Paso 3/3') && esMsg.step3Prompt.includes('[S/n]'), 'ES wizard Step 3/3 must be Spanish');
+
+  console.log('[PASS] 8. CLI Internationalization (EN Default, Auto ES Detection & --lang en|es Override) Verified');
 }
 
 console.log('\n=== ALL CLI TESTS PASSED (EXIT 0) ===');

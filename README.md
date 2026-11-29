@@ -91,6 +91,31 @@ npx github:fiesol/ai-security-guidance list --module javascript
 
 ---
 
+## Privacy & Anonymous Counters
+
+`ai-security-guidance` enforces **radical privacy by design**:
+
+- **Exact Payload:** Only `install` and `audit` send a single, non-blocking `POST` request containing **exclusively**:
+  ```json
+  {"event":"install"}
+  ```
+  or
+  ```json
+  {"event":"audit"}
+  ```
+- **Zero Fingerprinting or Metadata:** The CLI **never** collects or transmits your operating system, CPU architecture, Node.js version, file paths, package names, git remotes, or environment variables, and the server (`telemetry.php`) **never** reads, logs, or stores IP addresses or `User-Agent` strings—it only increments an aggregate counter (`+1`) in PostgreSQL.
+- **Offline-Safe & Non-Blocking:** Uses `AbortSignal.timeout(1500)` with silent error handling so offline or firewalled environments never block or fail.
+- **Instant Opt-Out:** Disable anonymous counter pings at any time via any of:
+  ```sh
+  npx github:fiesol/ai-security-guidance install --no-telemetry
+  npx github:fiesol/ai-security-guidance audit --no-telemetry
+  DO_NOT_TRACK=1 npx github:fiesol/ai-security-guidance audit
+  AISEC_NO_TELEMETRY=1 npx github:fiesol/ai-security-guidance install
+  # Automatically disabled whenever CI=true
+  ```
+
+---
+
 ## License
 
 MIT © [Fiesol SpA](https://fiesol.cl/ai-security-guidance/)

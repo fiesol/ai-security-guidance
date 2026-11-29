@@ -8,6 +8,7 @@ import { installSecurityGuidance, hardenDirectory, hardenTree, detectProjectModu
 import { runAudit, formatAuditReport, writeAuditReportMarkdown, resolveAuditReportPath, buildAgentRemediationPrompt, compareSemver, isVersionInAffectedRange, extractInstalledComponents } from './audit.mjs';
 import { syncCves, DEFAULT_FEED_URL } from './sync.mjs';
 import { detectCliLang, getCliMessages } from './i18n.mjs';
+import { trackCliEvent, isTelemetryDisabled, buildTelemetryPayload, DEFAULT_TELEMETRY_URL } from './telemetry.mjs';
 
 const OFFICIAL_PORTAL_URL = 'https://fiesol.cl/ai-security-guidance/';
 
@@ -138,6 +139,7 @@ export function parseCliArgs(argv) {
     noWrite: false,
     noOpen: false,
     noAudit: false,
+    noTelemetry: false,
     yes: false,
     noReport: false,
     prompt: false,
@@ -169,6 +171,7 @@ export function parseCliArgs(argv) {
     else if (arg === '--no-write') flags.noWrite = true;
     else if (arg === '--no-open') flags.noOpen = true;
     else if (arg === '--no-audit') flags.noAudit = true;
+    else if (arg === '--no-telemetry') flags.noTelemetry = true;
     else if (arg === '--yes' || arg === '-y') flags.yes = true;
     else if (arg === '--no-report') flags.noReport = true;
     else if (arg === '--prompt') flags.prompt = true;
@@ -211,6 +214,7 @@ Commands:
     --target <dir>               Target project root directory (defaults to cwd)
     --no-audit                   Install files only; skip the interactive Step 2/3 sync-cves + audit assistant
     --no-open                    Do not open the official documentation in the default browser
+    --no-telemetry               Disable anonymous counter ping ({"event":"install"})
     --lang <en|es>               Override CLI interactive language (defaults to English; auto-detects Spanish from locale)
     --yes, -y                    Non-interactive mode (skip interactive prompts)
 
@@ -221,6 +225,7 @@ Commands:
     --ignore <list>              directory names to skip
     --prompt                     Print only the ready-to-use IDE agent remediation prompt to stdout
     --no-report                  Skip writing AUDIT-REPORT.md / SECURITY-AUDIT-REPORT.md
+    --no-telemetry               Disable anonymous counter ping ({"event":"audit"})
     --json                       Structured JSON report (skips writing Markdown report)
 
   sync-cves                      Download the latest human-verified CVE alerts (${DEFAULT_FEED_URL})
@@ -245,6 +250,11 @@ Examples:
   npx github:fiesol/ai-security-guidance audit --fail-on=high
   npx github:fiesol/ai-security-guidance harden-dir . --recursive
   npx github:fiesol/ai-security-guidance sync-cves --ecosystem=php
+
+Privacy & Anonymous Counters:
+  \`install\` and \`audit\` send a strictly minimal anonymous ping containing ONLY \`{"event":"install"}\`
+  or \`{"event":"audit"}\` (zero OS, Node version, IP storage, paths, or project metadata; 1.5s timeout).
+  Opt out anytime via \`--no-telemetry\`, \`DO_NOT_TRACK=1\`, \`AISEC_NO_TELEMETRY=1\`, or \`CI=true\`.
 `.trim();
   console.log(text);
 }
@@ -320,10 +330,12 @@ export async function runCli(argv) {
             const auditRes = runAudit(result.targetDir, { failOn: 'critical' });
             const reportInfo = writeAuditReportMarkdown(auditRes, cliLang);
             console.log('\n' + formatAuditReport(auditRes, reportInfo, cliLang));
+            void trackCliEvent('audit', argv);
             await maybeOfferAgentPrompt(auditRes, reportInfo, flags, cliLang);
           }
         }
       }
+      void trackCliEvent('install', argv);
       return 0;
     }
 
@@ -351,6 +363,7 @@ export async function runCli(argv) {
             })()
           : writeAuditReportMarkdown(result, cliLang);
         console.log(reportInfo.prompt);
+        void trackCliEvent('audit', argv);
         return result.exitCode;
       }
       if (flags.json) {
@@ -360,6 +373,7 @@ export async function runCli(argv) {
         console.log(formatAuditReport(result, reportInfo, cliLang));
         await maybeOfferAgentPrompt(result, reportInfo, flags, cliLang);
       }
+      void trackCliEvent('audit', argv);
       return result.exitCode;
     }
 
@@ -490,4 +504,5 @@ export {
   searchRules, retrieveRules, listRules, loadCatalog, installSecurityGuidance, hardenDirectory, hardenTree,
   detectProjectModules, parseLangList, runAudit, formatAuditReport, syncCves,
   compareSemver, isVersionInAffectedRange, extractInstalledComponents, detectCliLang, getCliMessages,
+  trackCliEvent, isTelemetryDisabled, buildTelemetryPayload, DEFAULT_TELEMETRY_URL,
 };

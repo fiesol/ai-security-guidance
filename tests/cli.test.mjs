@@ -18,7 +18,13 @@ import {
   runCli,
   detectCliLang,
   getCliMessages,
+  trackCliEvent,
+  isTelemetryDisabled,
+  buildTelemetryPayload,
 } from '../src/index.mjs';
+
+// Prevent unit test runs of `runCli(['install'/'audit'])` from incrementing production counters
+process.env.AISEC_NO_TELEMETRY = '1';
 
 console.log('=== Running Fiesol AI Security Guidance CLI Test Suite ===\n');
 
@@ -314,6 +320,64 @@ console.log('=== Running Fiesol AI Security Guidance CLI Test Suite ===\n');
   assert.ok(esMsg.step3Prompt.includes('Paso 3/3') && esMsg.step3Prompt.includes('[S/n]'), 'ES wizard Step 3/3 must be Spanish');
 
   console.log('[PASS] 8. CLI Internationalization (EN Default, Auto ES Detection & --lang en|es Override) Verified');
+}
+
+// 9. Verify Radical-Privacy Minimalist Anonymous Counters & Opt-Out Controls
+{
+  const installPayload = buildTelemetryPayload('install');
+  const auditPayload = buildTelemetryPayload('audit');
+  assert.equal(installPayload, '{"event":"install"}', 'install payload must be exact single-key JSON');
+  assert.equal(auditPayload, '{"event":"audit"}', 'audit payload must be exact single-key JSON');
+  assert.deepEqual(Object.keys(JSON.parse(installPayload)), ['event'], 'Must NOT contain OS, Node, IP, or path keys');
+  assert.deepEqual(Object.keys(JSON.parse(auditPayload)), ['event'], 'Must NOT contain OS, Node, IP, or path keys');
+  assert.equal(buildTelemetryPayload('search'), null, 'Unsupported telemetry events must return null');
+  assert.ok(Buffer.byteLength(installPayload, 'utf8') < 64 && Buffer.byteLength(auditPayload, 'utf8') < 64);
+
+  const calls = [];
+  const mockFetch = async (url, init) => {
+    calls.push({ url, init });
+    return { status: 204, ok: true };
+  };
+
+  // Allowed events when no opt-out is set
+  const sentInstall = await trackCliEvent('install', ['install'], { env: {}, fetchImpl: mockFetch });
+  const sentAudit = await trackCliEvent('audit', ['audit'], { env: {}, fetchImpl: mockFetch });
+  assert.equal(sentInstall.sent, true);
+  assert.equal(sentAudit.sent, true);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].init.method, 'POST');
+  assert.deepEqual(Object.keys(calls[0].init.headers), ['Content-Type'], 'Must send only Content-Type header');
+  assert.equal(calls[0].init.body, '{"event":"install"}');
+  assert.equal(calls[1].init.body, '{"event":"audit"}');
+
+  // Opt-out checks: DO_NOT_TRACK=1, CI=true, AISEC_NO_TELEMETRY=1, and --no-telemetry MUST skip sending
+  calls.length = 0;
+  assert.equal(isTelemetryDisabled(['install'], { DO_NOT_TRACK: '1' }), true);
+  assert.equal(isTelemetryDisabled(['audit'], { CI: 'true' }), true);
+  assert.equal(isTelemetryDisabled(['install'], { AISEC_NO_TELEMETRY: '1' }), true);
+  assert.equal(isTelemetryDisabled(['audit', '--no-telemetry'], {}), true);
+
+  const skipDnt = await trackCliEvent('install', ['install'], { env: { DO_NOT_TRACK: '1' }, fetchImpl: mockFetch });
+  const skipCi = await trackCliEvent('audit', ['audit'], { env: { CI: 'true' }, fetchImpl: mockFetch });
+  const skipEnv = await trackCliEvent('install', ['install'], { env: { AISEC_NO_TELEMETRY: '1' }, fetchImpl: mockFetch });
+  const skipFlag = await trackCliEvent('audit', ['audit', '--no-telemetry'], { env: {}, fetchImpl: mockFetch });
+  assert.equal(skipDnt.sent, false);
+  assert.equal(skipCi.sent, false);
+  assert.equal(skipEnv.sent, false);
+  assert.equal(skipFlag.sent, false);
+  assert.equal(calls.length, 0, 'Opt-out flags and env vars must emit zero network requests');
+
+  // Offline / network failure resilience: must never throw
+  const offlineRes = await trackCliEvent('install', ['install'], {
+    env: {},
+    fetchImpl: async () => {
+      throw new Error('Offline ECONNREFUSED');
+    },
+  });
+  assert.equal(offlineRes.sent, false);
+  assert.equal(offlineRes.reason, 'network-error');
+
+  console.log('[PASS] 9. Radical-Privacy Anonymous Telemetry (Exact Payload, Opt-Outs & Offline Safety) Verified');
 }
 
 console.log('\n=== ALL CLI TESTS PASSED (EXIT 0) ===');
